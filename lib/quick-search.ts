@@ -12,6 +12,7 @@ export {
   type QuickSearchCoordinates,
 };
 
+import { KNOWN_CATEGORY_KEYS } from "@/lib/categories";
 import { getCantonName } from "@/lib/farms";
 import { PRODUCTS, productGroupOf, productSlug } from "@/lib/products";
 import { readStorageJson, writeStorageJson } from "@/lib/safe-storage";
@@ -35,6 +36,44 @@ export interface QuickSearchResult {
   farm: QuickSearchFarm;
   locationScore: number;
   matchedProducts: string[];
+}
+
+/** Upper bound on keys read from a URL, a share or storage. */
+export const MAX_QUICK_SEARCH_KEYS = 24;
+
+// A Set, not `key in PRODUCTS`: `in` also accepts inherited names, and
+// `?products=constructor` used to reach productSlug() and crash the page.
+const QUICK_SEARCH_KEYS: ReadonlySet<string> = new Set([
+  ...KNOWN_CATEGORY_KEYS,
+  ...Object.keys(PRODUCTS),
+]);
+
+/** Whether `value` is a selectable category group or product key. */
+export function isQuickSearchKey(value: string): boolean {
+  return QUICK_SEARCH_KEYS.has(value);
+}
+
+/**
+ * Read a comma-separated key list (a `?products=` value) into known keys:
+ * trimmed, validated against the catalogue's own keys, de-duplicated and
+ * capped. The single reader for URLs, shares and the stored last search.
+ */
+export function parseQuickSearchKeys(
+  raw: string | null | undefined,
+  limit = MAX_QUICK_SEARCH_KEYS,
+): string[] {
+  return quickSearchKeysFrom((raw ?? "").split(","), limit);
+}
+
+function quickSearchKeysFrom(values: unknown[], limit: number): string[] {
+  const keys: string[] = [];
+  for (const value of values) {
+    if (keys.length >= limit) break;
+    if (typeof value !== "string") continue;
+    const key = value.trim();
+    if (isQuickSearchKey(key) && !keys.includes(key)) keys.push(key);
+  }
+  return keys;
 }
 
 function normalizeSearchValue(value: string) {
@@ -77,18 +116,84 @@ export function productMatchesCategory(product: string, category: string) {
 // its group and match on the farm's categories, with a fuzzy text fallback.
 // This keeps behaviour identical against today's product-less backend and
 // sharpens automatically once product data arrives.
-function farmMatchesProduct(farm: QuickSearchFarm, product: string) {
-  if (farm.products && PRODUCTS[product]) {
-    const slug = productSlug(product);
-    return farm.products.some((item) => item.slug === slug);
+interface ProductMatcher {
+  product: string;
+  /** Set when the selection is a known product: farm products are then authoritative. */
+  slug: string | null;
+  group: string;
+  normalized: string;
+}
+
+function productMatcher(product: string): ProductMatcher {
+  return {
+    product,
+    slug: Object.hasOwn(PRODUCTS, product) ? productSlug(product) : null,
+    group: productGroupOf(product),
+    normalized: normalizeSearchValue(product),
+  };
+}
+
+/**
+ * Normalising category strings dominated a pass: the same few dozen strings
+ * were normalised again for every farm × selected key. Memoise per pass.
+ */
+function categoryNormalizer() {
+  const cache = new Map<string, string>();
+  return (category: string) => {
+    let normalized = cache.get(category);
+    if (normalized === undefined) {
+      normalized = normalizeSearchValue(category);
+      cache.set(category, normalized);
+    }
+    return normalized;
+  };
+}
+
+function farmMatchesProduct(
+  farm: QuickSearchFarm,
+  matcher: ProductMatcher,
+  normalizeCategory: (category: string) => string,
+) {
+  if (farm.products && matcher.slug !== null) {
+    return farm.products.some((item) => item.slug === matcher.slug);
   }
 
-  const selectedGroup = productGroupOf(product);
-  return farm.categories.some(
-    (category) =>
-      productGroupOf(category) === selectedGroup ||
-      productMatchesCategory(product, category),
-  );
+  return farm.categories.some((category) => {
+    if (productGroupOf(category) === matcher.group) return true;
+    // Same test as productMatchesCategory, with both sides pre-normalised.
+    const left = matcher.normalized;
+    const right = normalizeCategory(category);
+    if (left.length === 0 || right.length === 0) return false;
+    return left.includes(right) || right.includes(left);
+  });
+}
+
+/**
+ * How many farms each match mode would return, for the match toggle.
+ *
+ * Location only orders results — it never changes which farms match — so this
+ * depends on the farms and the selection alone and skips distances, scores and
+ * sorting. It replaces two full result passes that re-ran on every location
+ * keystroke.
+ */
+export function countQuickSearchMatches(
+  farms: QuickSearchFarm[],
+  selectedProducts: string[],
+): { all: number; any: number } {
+  if (selectedProducts.length === 0) return { all: 0, any: 0 };
+  const matchers = selectedProducts.map(productMatcher);
+  const normalizeCategory = categoryNormalizer();
+  let all = 0;
+  let any = 0;
+  for (const farm of farms) {
+    let matched = 0;
+    for (const matcher of matchers) {
+      if (farmMatchesProduct(farm, matcher, normalizeCategory)) matched += 1;
+    }
+    if (matched > 0) any += 1;
+    if (matched === matchers.length) all += 1;
+  }
+  return { all, any };
 }
 
 /**
@@ -187,11 +292,13 @@ export function getQuickSearchResults({
   const queryTokens = normalizedQuery.split(" ").filter(Boolean);
 
   const results: QuickSearchResult[] = [];
+  const matchers = selectedProducts.map(productMatcher);
+  const normalizeCategory = categoryNormalizer();
 
   for (const farm of farms) {
-    const matchedProducts = selectedProducts.filter((product) =>
-      farmMatchesProduct(farm, product),
-    );
+    const matchedProducts = matchers
+      .filter((matcher) => farmMatchesProduct(farm, matcher, normalizeCategory))
+      .map((matcher) => matcher.product);
 
     const matchesSelection =
       matchMode === "all"
@@ -329,19 +436,17 @@ export function readLastQuickSearch(): LastQuickSearch | null {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return null;
   }
-  const candidate = parsed as Partial<LastQuickSearch>;
+  const candidate = parsed as { matchMode?: unknown; products?: unknown };
+  // Storage is input too: validate keys exactly like a URL would be.
   const products = Array.isArray(candidate.products)
-    ? candidate.products.filter(
-        (value): value is string =>
-          typeof value === "string" && value.length > 0 && value.length < 80,
-      )
+    ? quickSearchKeysFrom(candidate.products, MAX_QUICK_SEARCH_KEYS)
     : [];
   if (products.length === 0) {
     return null;
   }
   return {
     matchMode: candidate.matchMode === "any" ? "any" : "all",
-    products: products.slice(0, 24),
+    products,
   };
 }
 

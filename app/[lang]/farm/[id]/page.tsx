@@ -74,7 +74,7 @@ export default async function FarmPage({
   searchParams,
 }: {
   params: Promise<{ lang: string; id: string }>;
-  searchParams: Promise<{ from?: string; products?: string }>;
+  searchParams: Promise<{ from?: string; match?: string; products?: string }>;
 }) {
   const { id, lang } = await params;
   const locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
@@ -86,10 +86,16 @@ export default async function FarmPage({
 
   // When the visitor came from quick search, send them back there with their
   // product selection restored; otherwise back to the directory.
-  const { from, products } = await searchParams;
+  const { from, match, products } = await searchParams;
   const fromQuickSearch = from === "quick-search";
+  // Carry the match mode too: dropping match=any on the way back silently
+  // flipped the search to "all", which can empty the results.
   const backHref = fromQuickSearch
-    ? `/quick-search${products ? `?products=${encodeURIComponent(products)}` : ""}`
+    ? `/quick-search${
+        products
+          ? `?products=${encodeURIComponent(products)}${match === "any" ? "&match=any" : ""}`
+          : ""
+      }`
     : "/";
 
   const jsonLd = farmJsonLd(farm, getSiteUrl());

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  countQuickSearchMatches,
+  parseQuickSearchKeys,
   formatQuickSearchDistance,
   getNearestFarm,
   getNearestFarms,
@@ -299,11 +301,14 @@ describe("last quick search persistence", () => {
     expect(readLastQuickSearch()).toBeNull();
     window.localStorage.setItem(
       LAST_SEARCH_STORAGE_KEY,
-      JSON.stringify({ matchMode: "weird", products: ["ok", 7, ""] }),
+      JSON.stringify({
+        matchMode: "weird",
+        products: ["Äpfel", 7, "constructor", ""],
+      }),
     );
     expect(readLastQuickSearch()).toEqual({
       matchMode: "all",
-      products: ["ok"],
+      products: ["Äpfel"],
     });
   });
 });
@@ -382,5 +387,35 @@ describe("getQuickSearchResults — precise product matching", () => {
       selectedProducts: ["Früchte"], // group, not a product
     });
     expect(results.map((r) => r.farm.id)).toEqual(["cherry"]);
+  });
+});
+
+describe("safe selections and match counts", () => {
+  it("rejects inherited keys, deduplicates and caps URLs", () => {
+    expect(
+      parseQuickSearchKeys(
+        "constructor,__proto__,toString, Äpfel,Äpfel,Eier",
+        1,
+      ),
+    ).toEqual(["Äpfel"]);
+  });
+  it("counts both modes exactly like ranking regardless of location", () => {
+    const farms = [
+      makeFarm({ categories: ["Früchte"] }),
+      makeFarm({ id: "f2", categories: ["Eier"] }),
+    ];
+    for (const selectedProducts of [[], ["Früchte"], ["Früchte", "Eier"]]) {
+      const counts = countQuickSearchMatches(farms, selectedProducts);
+      for (const matchMode of ["all", "any"] as const) {
+        expect(counts[matchMode]).toBe(
+          getQuickSearchResults({
+            farms,
+            selectedProducts,
+            matchMode,
+            location: { label: "Bern", coordinates: null },
+          }).length,
+        );
+      }
+    }
   });
 });

@@ -1,8 +1,8 @@
-import { CATEGORY_CATALOG, KNOWN_CATEGORY_KEYS } from "@/lib/categories";
+import { CATEGORY_CATALOG } from "@/lib/categories";
 import { PRODUCTS, productKeyForSlug } from "@/lib/products";
+import { isQuickSearchKey, parseQuickSearchKeys } from "@/lib/quick-search";
 
 const MAX_IMPORTED_PRODUCTS = 8;
-const VALID_KEYS = new Set([...KNOWN_CATEGORY_KEYS, ...Object.keys(PRODUCTS)]);
 
 function normalize(value: string) {
   return value
@@ -11,13 +11,6 @@ function normalize(value: string) {
     .toLocaleLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-}
-
-function validKeys(value: string | null) {
-  return (value ?? "")
-    .split(",")
-    .map((key) => key.trim())
-    .filter((key) => VALID_KEYS.has(key));
 }
 
 const LABEL_INDEX = [
@@ -46,7 +39,7 @@ export function productsFromShareTarget(params: URLSearchParams): string[] {
   const add = (key: string | undefined) => {
     if (
       key &&
-      VALID_KEYS.has(key) &&
+      isQuickSearchKey(key) &&
       !selected.includes(key) &&
       selected.length < MAX_IMPORTED_PRODUCTS
     ) {
@@ -58,8 +51,8 @@ export function productsFromShareTarget(params: URLSearchParams): string[] {
   if (sharedUrl) {
     try {
       const url = new URL(sharedUrl, "https://share-target.invalid");
-      validKeys(url.searchParams.get("products")).forEach(add);
-      validKeys(url.searchParams.get("cat")).forEach(add);
+      parseQuickSearchKeys(url.searchParams.get("products")).forEach(add);
+      parseQuickSearchKeys(url.searchParams.get("cat")).forEach(add);
 
       const parts = url.pathname.split("/").filter(Boolean);
       const productIndex = parts.lastIndexOf("product");
