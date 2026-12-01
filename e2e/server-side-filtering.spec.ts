@@ -26,7 +26,10 @@ async function reportedTotal(page: Page, url: string): Promise<number> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(url);
   // The streamed count can precede hydration; wait for handlers before interacting.
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme-hydrated",
+    "true",
+  );
 
   return currentReportedTotal(page);
 }
@@ -50,7 +53,10 @@ test.describe("server-side directory filtering", () => {
     page,
   }) => {
     await page.goto("/?canton=BE");
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-theme-hydrated",
+      "true",
+    );
 
     const trigger = page.getByRole("button", { name: "Canton", exact: true });
     await trigger.scrollIntoViewIfNeeded();
