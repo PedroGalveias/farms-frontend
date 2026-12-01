@@ -148,7 +148,7 @@ describe("POST /api/farms", () => {
       }),
       "farms-session=abc",
     );
-    expect(mocks.revalidateTag).toHaveBeenCalledWith("farms", "max");
+    expect(mocks.revalidateTag).toHaveBeenCalledWith("farms", { expire: 0 });
   });
 });
 

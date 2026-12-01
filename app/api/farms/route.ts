@@ -180,10 +180,11 @@ export async function POST(request: Request) {
       request.headers.get("cookie") ?? undefined,
     );
 
-    // The directory just changed — drop the cached farm list so the new farm
-    // shows up immediately everywhere. ("max" = expire now; Next 16 requires a
-    // cache-life profile here.)
-    revalidateTag(FARMS_CACHE_TAG, "max");
+    // The directory just changed — expire the cached farm list (and the
+    // facets, which carry the same tag) so the new farm shows up on the very
+    // next render. A named profile like "max" would only mark it stale, and
+    // the refresh that follows would still be served the old snapshot.
+    revalidateTag(FARMS_CACHE_TAG, { expire: 0 });
 
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
