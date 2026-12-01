@@ -65,13 +65,22 @@ export function parseDirectoryParams(
     ? radiusParam
     : null;
 
+  // Canton codes are matched exactly downstream (the server upper-cases its
+  // query, the client compares `farm.canton === selectedCanton`), so a link
+  // carrying `?canton=be` used to fetch Bern and then filter every farm back
+  // out. Canonicalise the case here, once, for both renders. An unknown code is
+  // still kept (see the test): it is an empty filter, not a malformed value.
+  const cantonParam = get("canton")?.trim().toUpperCase();
+  const selectedCanton =
+    !cantonParam || cantonParam === "ALL" ? "all" : cantonParam;
+
   const viewParam = get("view");
   const viewMode: DirectoryViewMode =
     viewParam === "map" || viewParam === "list" ? viewParam : "grid";
 
   return {
     searchTerm: get("q") ?? "",
-    selectedCanton: get("canton") ?? "all",
+    selectedCanton,
     selectedCategories: (get("cat") ?? "")
       .split(",")
       .map((value) => value.trim())

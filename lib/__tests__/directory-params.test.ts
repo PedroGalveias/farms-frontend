@@ -87,6 +87,16 @@ describe("parseDirectoryParams", () => {
     expect(parseDirectoryParams({ cat: " , " }).selectedCategories).toEqual([]);
   });
 
+  it("canonicalises the canton's case so lower-case links still match", () => {
+    // Canton landing pages used to link to /?canton=be: the server upper-cased
+    // the query and fetched Bern, then the client's exact match dropped them all.
+    expect(parseDirectoryParams({ canton: "be" }).selectedCanton).toBe("BE");
+    expect(parseDirectoryParams({ canton: " zh " }).selectedCanton).toBe("ZH");
+    expect(parseDirectoryParams({ canton: "all" }).selectedCanton).toBe("all");
+    expect(parseDirectoryParams({ canton: "ALL" }).selectedCanton).toBe("all");
+    expect(parseDirectoryParams({ canton: "" }).selectedCanton).toBe("all");
+  });
+
   it("keeps an unknown canton verbatim so the UI can show an empty result", () => {
     // Unlike sort/view, a canton the data doesn't contain is a legitimate (if
     // empty) filter rather than a malformed value — silently widening it to

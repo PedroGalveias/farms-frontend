@@ -469,16 +469,24 @@ export function useFarmDirectory(
     setRadiusKm(null);
   }, []);
 
-  const toggleCategory = useCallback((category: string) => {
-    // Selecting a category is a "search" signal for the Most-wanted card.
-    setSelectedCategories((current) => {
-      if (current.includes(category)) {
-        return current.filter((value) => value !== category);
-      }
-      trackSearch([category]);
-      return [...current, category];
-    });
-  }, []);
+  const toggleCategory = useCallback(
+    (category: string) => {
+      // Decide outside the updater: React may run updaters more than once
+      // (always in StrictMode dev), and trackSearch is a counted side effect.
+      // Discrete clicks re-render between events, so this closure is current.
+      const adding = !selectedCategories.includes(category);
+      // Selecting a category is a "search" signal for the Most-wanted card.
+      if (adding) trackSearch([category]);
+      setSelectedCategories((current) =>
+        adding
+          ? current.includes(category)
+            ? current
+            : [...current, category]
+          : current.filter((value) => value !== category),
+      );
+    },
+    [selectedCategories],
+  );
 
   // Distance sorting: request the browser location only on tap (privacy), then
   // remember it so a return visit gets distance-sorted results without asking
