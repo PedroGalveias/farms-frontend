@@ -520,6 +520,8 @@ export const fr: Dict = {
   create_submit: "Créer la ferme",
   create_saving: "Enregistrement de la ferme",
   create_error: "Impossible de créer la ferme pour le moment.",
+  create_timeout:
+    "Le service des fermes a mis trop de temps à répondre. Votre ferme a peut-être déjà été ajoutée — la renvoyer ne créera pas de doublon.",
   form_err_name: "Saisissez un nom de ferme.",
   form_err_address: "Saisissez une adresse.",
   form_err_canton_required: "Choisissez un canton.",

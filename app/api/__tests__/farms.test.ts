@@ -53,9 +53,13 @@ const farm = {
   updated_at: null,
 };
 
-function request(origin = ORIGIN, cookie = "farms-session=abc") {
+function request(
+  origin = ORIGIN,
+  cookie = "farms-session=abc",
+  payload: Record<string, unknown> = validPayload,
+) {
   return new NextRequest(`${ORIGIN}/api/farms`, {
-    body: JSON.stringify(validPayload),
+    body: JSON.stringify(payload),
     headers: {
       "content-type": "application/json",
       cookie,
@@ -149,6 +153,65 @@ describe("POST /api/farms", () => {
       "farms-session=abc",
     );
     expect(mocks.revalidateTag).toHaveBeenCalledWith("farms", { expire: 0 });
+  });
+});
+
+describe("POST /api/farms idempotency", () => {
+  const KEY = "3f2b8c1e-7a4d-4e5f-9b6a-1c2d3e4f5a6b";
+
+  it("forwards the browser's key so a retried submission can be de-duplicated", async () => {
+    mocks.createFarm.mockResolvedValue(undefined);
+
+    await POST(
+      request(ORIGIN, "farms-session=abc", {
+        ...validPayload,
+        idempotency_key: KEY,
+      }),
+    );
+    await POST(
+      request(ORIGIN, "farms-session=abc", {
+        ...validPayload,
+        idempotency_key: KEY,
+      }),
+    );
+
+    const keys = mocks.createFarm.mock.calls.map(
+      ([payload]) => payload.idempotency_key,
+    );
+    expect(keys).toEqual([KEY, KEY]);
+  });
+
+  it("still accepts a request from an older client that sends no key", async () => {
+    mocks.createFarm.mockResolvedValue(undefined);
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(201);
+    expect(mocks.createFarm.mock.calls[0][0].idempotency_key).toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
+  });
+
+  it("rejects a malformed key instead of forwarding it", async () => {
+    const response = await POST(
+      request(ORIGIN, "farms-session=abc", {
+        ...validPayload,
+        idempotency_key: "nope",
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.createFarm).not.toHaveBeenCalled();
+  });
+
+  it("reports an upstream timeout as 504 and does not invalidate the list", async () => {
+    const { FarmsApiError } = await import("@/lib/backend");
+    mocks.createFarm.mockRejectedValue(new FarmsApiError("timed out", 504));
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(504);
+    expect(mocks.revalidateTag).not.toHaveBeenCalled();
   });
 });
 

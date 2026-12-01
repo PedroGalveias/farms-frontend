@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LanguageProvider from "@/components/i18n/LanguageProvider";
@@ -61,5 +61,83 @@ describe("CreateFarmDialog category picker", () => {
     await waitFor(() => expect(name).toHaveFocus());
     expect(name).toHaveAttribute("aria-invalid", "true");
     expect(name).toHaveAccessibleDescription("Add a farm name.");
+  });
+});
+
+describe("CreateFarmDialog submission", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByRole("textbox", { name: "Farm name" }), "Hof");
+    await user.type(
+      screen.getByRole("textbox", { name: "Address" }),
+      "Dorfstrasse 1, 3000 Bern",
+    );
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Canton" }),
+      "BE",
+    );
+    await user.type(screen.getByLabelText("Latitude"), "46.948");
+    await user.type(screen.getByLabelText("Longitude"), "7.447");
+    await user.click(screen.getByRole("button", { name: /fruits/i }));
+    await user.click(screen.getByRole("button", { name: "Strawberries" }));
+  }
+
+  // The dialog also loads the taxonomy; only the create POSTs matter here.
+  function createCalls(spy: ReturnType<typeof vi.spyOn>) {
+    return spy.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+    );
+  }
+
+  function sentKeys(spy: ReturnType<typeof vi.spyOn>) {
+    return createCalls(spy).map(
+      ([, init]) =>
+        JSON.parse(String((init as RequestInit).body)).idempotency_key,
+    );
+  }
+
+  it("reuses the idempotency key for an identical retry after a timeout", async () => {
+    const user = userEvent.setup();
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify({ error: "x" }), { status: 504 }),
+      );
+    renderDialog();
+    await fillValidForm(user);
+
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+    expect(
+      await screen.findByText(/may already have been added/i),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+
+    await waitFor(() => expect(createCalls(spy)).toHaveLength(2));
+    const [first, second] = sentKeys(spy);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toBe(first);
+  });
+
+  it("mints a new key when the visitor edits the farm before resubmitting", async () => {
+    const user = userEvent.setup();
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify({ error: "x" }), { status: 504 }),
+      );
+    renderDialog();
+    await fillValidForm(user);
+
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+    await screen.findByText(/may already have been added/i);
+    await user.type(screen.getByRole("textbox", { name: "Farm name" }), " Süd");
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+
+    await waitFor(() => expect(createCalls(spy)).toHaveLength(2));
+    const [first, second] = sentKeys(spy);
+    expect(second).not.toBe(first);
   });
 });

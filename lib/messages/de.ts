@@ -518,6 +518,8 @@ export const de: Dict = {
   create_submit: "Hof erstellen",
   create_saving: "Hof wird gespeichert",
   create_error: "Der Hof kann derzeit nicht erstellt werden.",
+  create_timeout:
+    "Der Hofdienst hat zu lange nicht geantwortet. Dein Hof wurde womöglich bereits erfasst – erneutes Absenden erzeugt kein Duplikat.",
   form_err_name: "Gib einen Hofnamen ein.",
   form_err_address: "Gib eine Adresse ein.",
   form_err_canton_required: "Wähle einen Kanton.",

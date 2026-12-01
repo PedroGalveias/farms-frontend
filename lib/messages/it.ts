@@ -518,6 +518,8 @@ export const it: Dict = {
   create_submit: "Crea fattoria",
   create_saving: "Salvataggio fattoria",
   create_error: "Impossibile creare la fattoria al momento.",
+  create_timeout:
+    "Il servizio delle fattorie ha impiegato troppo tempo a rispondere. La tua fattoria potrebbe essere già stata aggiunta: inviarla di nuovo non creerà un duplicato.",
   form_err_name: "Inserisci un nome per la fattoria.",
   form_err_address: "Inserisci un indirizzo.",
   form_err_canton_required: "Scegli un cantone.",

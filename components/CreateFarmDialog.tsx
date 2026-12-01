@@ -56,6 +56,10 @@ export default function CreateFarmDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  // One idempotency key per logical submission: an identical retry (after a
+  // timeout, say) reuses it so the backend can de-duplicate; editing the form
+  // makes it a different farm and mints a new key.
+  const submissionRef = useRef<{ payload: string; key?: string } | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   useFocusTrap(dialogRef, open);
 
@@ -186,22 +190,41 @@ export default function CreateFarmDialog({
     setServerError(null);
 
     try {
+      const input = toCreateFarmInput(values);
+      const payloadSignature = JSON.stringify(input);
+      if (submissionRef.current?.payload !== payloadSignature) {
+        submissionRef.current = {
+          payload: payloadSignature,
+          // randomUUID needs a secure context; without it the server mints one.
+          key: globalThis.crypto?.randomUUID?.(),
+        };
+      }
+      const idempotencyKey = submissionRef.current.key;
+
       const response = await fetch("/api/farms", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(toCreateFarmInput(values)),
+        body: JSON.stringify(
+          idempotencyKey
+            ? { ...input, idempotency_key: idempotencyKey }
+            : input,
+        ),
       });
 
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
       } | null;
 
+      if (response.status === 504) {
+        throw new Error(t("create_timeout"));
+      }
       if (!response.ok) {
         throw new Error(payload?.error ?? t("create_error"));
       }
 
+      submissionRef.current = null;
       resetForm();
       onSuccess();
     } catch (error) {

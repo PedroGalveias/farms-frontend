@@ -522,6 +522,8 @@ export const rm: Dict = {
   create_submit: "Crear manaschi",
   create_saving: "Memorisar il manaschi",
   create_error: "Impussibel da crear il manaschi al mument.",
+  create_timeout:
+    "Il servetsch dals manaschis ha dovrà memia ditg per respunder. Tes manaschi è forsa gia vegnì agiuntà — al trametter anc ina giada na creescha nagin duplicat.",
   form_err_name: "Endatescha in num da manaschi.",
   form_err_address: "Endatescha in'adressa.",
   form_err_canton_required: "Tscherna in chantun.",

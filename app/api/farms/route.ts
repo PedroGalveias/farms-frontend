@@ -35,6 +35,13 @@ function getErrorStatus(error: unknown) {
   return 500;
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
 function isCreateFarmInput(value: unknown): value is CreateFarmInput {
   if (!value || typeof value !== "object") {
     return false;
@@ -171,11 +178,25 @@ export async function POST(request: Request) {
   }
   const normalizedBody = toCreateFarmInput(formValues);
 
+  // The browser mints the idempotency key once per logical submission and
+  // reuses it on retry, so a retry after a timeout cannot create a second farm.
+  // Tabs still running the previous client send no key at all; give those a
+  // fresh one as before. TODO(next release): require the key once every
+  // installed PWA has picked up the new client.
+  const suppliedKey = (body as { idempotency_key?: unknown }).idempotency_key;
+  if (suppliedKey !== undefined && !isUuid(suppliedKey)) {
+    return NextResponse.json(
+      { error: "Invalid idempotency key." },
+      { status: 400 },
+    );
+  }
+  const idempotencyKey = suppliedKey ?? crypto.randomUUID();
+
   try {
     await createFarm(
       {
         ...normalizedBody,
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: idempotencyKey,
       },
       request.headers.get("cookie") ?? undefined,
     );

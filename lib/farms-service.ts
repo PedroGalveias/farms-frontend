@@ -777,19 +777,34 @@ async function fetchFarmById(
   return normalizeFarm(farm as Farm);
 }
 
+/**
+ * Create a farm. Uses the cold-start budget: a free-tier backend waking up can
+ * take well over the normal request timeout, and aborting early does not stop
+ * the backend from creating the farm — it only hides the outcome. A timeout is
+ * reported as 504 so the caller can say "may have been added" and retry with
+ * the same idempotency key instead of creating a duplicate.
+ */
 export async function createFarm(payload: CreateFarmPayload, cookie?: string) {
-  const response = await fetch(`${getFarmsApiBaseUrl()}/farms`, {
-    body: JSON.stringify(payload),
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      // Forward the caller's session so the backend can authorize the create
-      // if it requires it; harmless when it doesn't.
-      ...(cookie ? { cookie } : {}),
-    },
-    method: "POST",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${getFarmsApiBaseUrl()}/farms`, {
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        // Forward the caller's session so the backend can authorize the create
+        // if it requires it; harmless when it doesn't.
+        ...(cookie ? { cookie } : {}),
+      },
+      method: "POST",
+      signal: AbortSignal.timeout(COLD_START_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new FarmsApiError("The farms service timed out.", 504);
+    }
+    throw error;
+  }
 
   if (!response.ok) {
     throw new FarmsApiError(await readErrorMessage(response), response.status);

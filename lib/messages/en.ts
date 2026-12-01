@@ -510,6 +510,8 @@ export const en: Dict = {
   create_submit: "Create farm",
   create_saving: "Saving farm",
   create_error: "Unable to create new farm right now.",
+  create_timeout:
+    "The farms service took too long to answer. Your farm may already have been added — submitting again will not create a duplicate.",
   form_err_name: "Add a farm name.",
   form_err_address: "Add an address.",
   form_err_canton_required: "Choose a canton.",
