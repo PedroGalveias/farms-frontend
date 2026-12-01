@@ -130,4 +130,13 @@ describe("GET /api/auth/me", () => {
     const res = await me(req("/api/auth/me", { method: "GET" }));
     await expect(res.json()).resolves.toEqual({ user: null });
   });
+
+  it("answers 503 (not a signed-out 200) when the backend is unreachable", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("ECONNREFUSED"));
+    const res = await me(
+      req("/api/auth/me", { method: "GET", cookie: "farms-session=abc" }),
+    );
+    expect(res.status).toBe(503);
+    await expect(res.json()).resolves.toMatchObject({ user: null });
+  });
 });

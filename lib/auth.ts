@@ -11,6 +11,21 @@ export interface AuthUser {
 }
 
 /**
+ * Runtime guard for a user object that crossed the network (the login body,
+ * /me). A TypeScript cast would let any truthy JSON become "signed in".
+ */
+export function isAuthUser(value: unknown): value is AuthUser {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.user_id === "string" &&
+    candidate.user_id.length > 0 &&
+    (candidate.role === "user" || candidate.role === "admin") &&
+    (candidate.username === undefined || typeof candidate.username === "string")
+  );
+}
+
+/**
  * What to show for a signed-in user: their username when the backend provides
  * one, else the localized role label ("Member"/"Admin"). Never the raw user_id.
  */

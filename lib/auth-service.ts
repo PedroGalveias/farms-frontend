@@ -3,15 +3,18 @@ import {
   getFarmsApiBaseUrl,
   readErrorMessage,
 } from "@/lib/backend";
-import { hasSessionCookie, type AuthUser } from "@/lib/auth";
+import { hasSessionCookie, isAuthUser, type AuthUser } from "@/lib/auth";
 
 const AUTH_TIMEOUT_MS = 8000;
 
 /**
  * Ask the backend who the current session belongs to, given a Cookie header.
- * Returns null for an unauthenticated/expired session (401); throws for other
- * backend failures. Network-only — kept separate from getCurrentUser so it's
- * unit-testable without the Next request context.
+ * Returns null only when the session is definitely anonymous: no session
+ * cookie, or the backend answers 401. Everything else — unreachable, timed
+ * out, 5xx, an unrecognisable body — throws, because "could not check" is not
+ * "logged out": on a cold backend the caller must keep its last known state
+ * rather than sign a member out. Network-only, so it is unit-testable without
+ * the Next request context.
  */
 export async function fetchCurrentUser(
   cookieHeader: string,
@@ -30,9 +33,7 @@ export async function fetchCurrentUser(
       signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
     });
   } catch {
-    // Treat an unreachable/slow backend as "not logged in" rather than crashing
-    // the page that's only asking to render the right nav.
-    return null;
+    throw new FarmsApiError("Session check unavailable.", 503);
   }
 
   if (response.status === 401) {
@@ -41,16 +42,9 @@ export async function fetchCurrentUser(
   if (!response.ok) {
     throw new FarmsApiError(await readErrorMessage(response), response.status);
   }
-  return (await response.json()) as AuthUser;
-}
-
-/**
- * Server-side current user, read from the incoming request cookies. Use from
- * Server Components / route guards. `next/headers` is imported lazily so this
- * module stays importable in plain unit tests.
- */
-export async function getCurrentUser(): Promise<AuthUser | null> {
-  const { cookies } = await import("next/headers");
-  const cookieHeader = (await cookies()).toString();
-  return fetchCurrentUser(cookieHeader);
+  const body: unknown = await response.json().catch(() => null);
+  if (!isAuthUser(body)) {
+    throw new FarmsApiError("Unrecognised session response.", 502);
+  }
+  return body;
 }

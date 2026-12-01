@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAuthUser,
   hasSessionCookie,
   isSameOrigin,
   mapAuthError,
@@ -143,5 +144,29 @@ describe("accountDisplayName", () => {
     expect(accountDisplayName({ username: "  ", role: "admin" }, "Admin")).toBe(
       "Admin",
     );
+  });
+});
+
+describe("isAuthUser", () => {
+  it("accepts the login and /me shapes", () => {
+    expect(isAuthUser({ user_id: "u1", role: "user" })).toBe(true);
+    expect(isAuthUser({ user_id: "u1", role: "admin", username: "a" })).toBe(
+      true,
+    );
+  });
+
+  it("rejects anything else that might arrive as JSON", () => {
+    for (const value of [
+      null,
+      true,
+      "u1",
+      {},
+      { ok: true },
+      { user_id: "", role: "user" },
+      { user_id: "u1", role: "owner" },
+      { user_id: "u1", role: "user", username: 7 },
+    ]) {
+      expect(isAuthUser(value)).toBe(false);
+    }
   });
 });

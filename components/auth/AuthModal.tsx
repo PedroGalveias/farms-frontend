@@ -9,6 +9,7 @@ import {
 } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import {
+  isAuthUser,
   mapAuthError,
   normaliseUsername,
   validateEmailFormat,
@@ -219,8 +220,10 @@ export default function AuthModal({
         if (res.ok) {
           // Reuse the login response {user_id, role} so the provider doesn't
           // have to round-trip /me again right after.
-          const user = (await res.json().catch(() => null)) as AuthUser | null;
-          onAuthenticated(user ?? undefined);
+          // Validate it: any truthy JSON used to count as a signed-in user.
+          // Without a recognisable user the provider falls back to /me.
+          const body: unknown = await res.json().catch(() => null);
+          onAuthenticated(isAuthUser(body) ? body : undefined);
           return;
         }
         setFormError(t(mapAuthError(res.status)));
