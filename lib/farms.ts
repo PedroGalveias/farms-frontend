@@ -154,12 +154,20 @@ export function getRegionKeys() {
   return SWISS_REGIONS.map((region) => region.key);
 }
 
+const farmDateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function formatFarmDate(value: string, locale = "en") {
-  return new Intl.DateTimeFormat(`${locale}-CH`, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(value));
+  let formatter = farmDateFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(`${locale}-CH`, {
+      timeZone: "Europe/Zurich",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    farmDateFormatters.set(locale, formatter);
+  }
+  return formatter.format(new Date(value));
 }
 
 export function splitCoordinates(coordinates: string) {

@@ -177,3 +177,7 @@ describe("canton/region helpers", () => {
     expect(keys).toHaveLength(7);
   });
 });
+
+it("formats date boundaries in Zurich regardless of the host timezone", () => {
+  expect(formatFarmDate("2026-05-31T22:30:00Z")).toBe("1 Jun 2026");
+});

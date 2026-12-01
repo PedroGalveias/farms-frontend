@@ -377,3 +377,38 @@ describe("useFarmDirectory", () => {
     });
   });
 });
+
+describe("server commit reconciliation", () => {
+  it("adopts every destination filter on an external same-route commit", async () => {
+    const { result, rerender } = renderHook(
+      ({ params }) => useFarmDirectory(FARMS, params),
+      { wrapper, initialProps: { params: DEFAULT_DIRECTORY_PARAMS } },
+    );
+    await act(async () => {});
+    act(() => result.current.setSearchTerm("old"));
+    rerender({
+      params: {
+        ...DEFAULT_DIRECTORY_PARAMS,
+        selectedCanton: "VD",
+        searchTerm: "Dubois",
+        sortOption: "name",
+      },
+    });
+    await waitFor(() => expect(result.current.searchTerm).toBe("Dubois"));
+    expect(result.current.selectedCanton).toBe("VD");
+    expect(result.current.effectiveSort).toBe("name");
+  });
+  it("keeps narrowed-directory typing local", async () => {
+    const params = { ...DEFAULT_DIRECTORY_PARAMS, selectedCanton: "BE" };
+    window.history.replaceState(null, "", "/?canton=BE");
+    const { result } = renderHook(
+      () => useFarmDirectory(FARMS, params, undefined, true),
+      { wrapper },
+    );
+    await act(async () => {});
+    router.replace.mockClear();
+    act(() => result.current.setSearchTerm("milk"));
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(window.location.search).toContain("q=milk");
+  });
+});

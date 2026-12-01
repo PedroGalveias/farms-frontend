@@ -63,7 +63,9 @@ export default function CustomCursor() {
     const ring = { ...target };
     let frame = 0;
 
+    let positioned = false;
     const render = () => {
+      frame = 0;
       ring.x += (target.x - ring.x) * 0.2;
       ring.y += (target.y - ring.y) * 0.2;
       if (ringRef.current) {
@@ -72,13 +74,23 @@ export default function CustomCursor() {
       if (dotRef.current) {
         dotRef.current.style.transform = `translate3d(${target.x}px, ${target.y}px, 0) translate(-50%, -50%)`;
       }
-      frame = requestAnimationFrame(render);
+      if (
+        Math.abs(target.x - ring.x) > 0.1 ||
+        Math.abs(target.y - ring.y) > 0.1
+      ) {
+        frame = requestAnimationFrame(render);
+      }
     };
-    frame = requestAnimationFrame(render);
 
     const onMove = (event: PointerEvent) => {
       target.x = event.clientX;
       target.y = event.clientY;
+      if (!positioned) {
+        ring.x = target.x;
+        ring.y = target.y;
+        positioned = true;
+      }
+      if (!frame) frame = requestAnimationFrame(render);
 
       const el = event.target as HTMLElement | null;
       if (el?.closest("input, textarea, select")) {

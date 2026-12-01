@@ -5,6 +5,7 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -40,6 +41,8 @@ import {
 import {
   DEFAULT_DIRECTORY_PARAMS,
   parseDirectoryParams,
+  serializeDirectoryParams,
+  needsServerNavigation,
   type DirectoryParams,
 } from "@/lib/directory-params";
 import type { DirectoryViewMode, Farm, FarmSortOption } from "@/types/farm";
@@ -99,6 +102,40 @@ export function useFarmDirectory(
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [isRefreshing, startRefreshTransition] = useTransition();
+  const [isNavigating, startNavigationTransition] = useTransition();
+  const committedParamsRef = useRef(initialParams);
+  const navigationIntentRef = useRef<string | null>(null);
+  const refreshIntentRef = useRef<string | null>(null);
+  const reconcilingRef = useRef(false);
+
+  useEffect(() => {
+    if (committedParamsRef.current === initialParams) return;
+    committedParamsRef.current = initialParams;
+    const committed = serializeDirectoryParams(initialParams);
+    const owned =
+      committed === navigationIntentRef.current ||
+      committed === refreshIntentRef.current;
+    navigationIntentRef.current = null;
+    refreshIntentRef.current = null;
+    if (owned) return;
+    reconcilingRef.current = true;
+    queueMicrotask(() => {
+      setSearchTerm(initialParams.searchTerm);
+      setSelectedCanton(initialParams.selectedCanton);
+      setSelectedCategories(initialParams.selectedCategories);
+      setCategoryMatchMode(initialParams.categoryMatchMode);
+      setSortOption(initialParams.sortOption);
+      setRadiusKm(initialParams.radiusKm);
+      setViewMode(initialParams.viewMode);
+      reconcilingRef.current = false;
+    });
+  }, [initialParams]);
+
+  useEffect(() => {
+    if (!isNavigating) navigationIntentRef.current = null;
+    if (!isRefreshing) refreshIntentRef.current = null;
+  }, [isNavigating, isRefreshing]);
+
   const deferredSearchTerm = useDeferredValue(searchTerm);
   // Gates URL writes until the client has taken over.
   //
@@ -154,7 +191,7 @@ export function useFarmDirectory(
   // are not in `initialFarms`, so navigate and let the server fetch the new
   // candidate set.
   useEffect(() => {
-    if (!hydrated) {
+    if (!hydrated || isRefreshing || isNavigating || reconcilingRef.current) {
       return;
     }
     const params = new URLSearchParams();
@@ -186,17 +223,34 @@ export function useFarmDirectory(
     const query = params.toString();
     const href = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (href === current) {
+    const nextState: DirectoryParams = {
+      searchTerm,
+      selectedCanton,
+      selectedCategories,
+      categoryMatchMode,
+      sortOption,
+      radiusKm,
+      viewMode,
+    };
+    const needsNavigation =
+      isNarrowed && needsServerNavigation(initialParams, nextState);
+    if (href === current && !needsNavigation) {
       return;
     }
 
-    if (isNarrowed) {
-      startRefreshTransition(() => router.replace(href, { scroll: false }));
+    if (needsNavigation) {
+      navigationIntentRef.current = serializeDirectoryParams(
+        parseDirectoryParams(params),
+      );
+      startNavigationTransition(() => router.replace(href, { scroll: false }));
     } else {
       window.history.replaceState(null, "", href);
     }
   }, [
     hydrated,
+    isRefreshing,
+    isNavigating,
+    initialParams,
     searchTerm,
     selectedCanton,
     selectedCategories,
@@ -477,6 +531,9 @@ export function useFarmDirectory(
   ].filter(Boolean).length;
 
   const refreshDirectory = useCallback(() => {
+    refreshIntentRef.current = serializeDirectoryParams(
+      parseDirectoryParams(new URLSearchParams(window.location.search)),
+    );
     startRefreshTransition(async () => {
       try {
         await fetch("/api/farms/refresh", { method: "POST" });
@@ -559,6 +616,7 @@ export function useFarmDirectory(
     isLocating,
     locationError,
     isRefreshing,
+    isNavigating,
     originCoords,
     effectiveSort,
     // derived data

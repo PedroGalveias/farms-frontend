@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import dynamic from "next/dynamic";
 import { MapPin, Plus } from "lucide-react";
 import FarmCard from "@/components/FarmCard";
@@ -17,6 +18,7 @@ const FarmsMap = dynamic(() => import("@/components/FarmsMap"), {
 });
 
 interface DirectoryResultsProps {
+  isNavigating?: boolean;
   visibleFarms: Farm[];
   totalFarmCount: number;
   viewMode: DirectoryViewMode;
@@ -29,7 +31,8 @@ interface DirectoryResultsProps {
   onResetFilters: () => void;
 }
 
-export default function DirectoryResults({
+function DirectoryResults({
+  isNavigating = false,
   visibleFarms,
   totalFarmCount,
   viewMode,
@@ -42,6 +45,16 @@ export default function DirectoryResults({
   onResetFilters,
 }: DirectoryResultsProps) {
   const t = useT();
+
+  if (isNavigating)
+    return (
+      <section
+        className="mt-8 animate-pulse rounded-panel bg-tone p-12"
+        aria-busy="true"
+      >
+        <span className="sr-only">{t("toolbar_searchPlaceholder")}</span>
+      </section>
+    );
 
   if (visibleFarms.length === 0) {
     return (
@@ -134,7 +147,7 @@ export default function DirectoryResults({
                   // touch) is computed once and can't grow with the list.
                   live={viewMode === "grid" && index < 3}
                   onLongPress={onLongPressFarm}
-                  onOpen={(sourceEl) => onOpenFarm(farm, sourceEl)}
+                  onOpen={onOpenFarm}
                   variant={viewMode}
                 />
               </Reveal>
@@ -162,3 +175,5 @@ export default function DirectoryResults({
     </section>
   );
 }
+
+export default memo(DirectoryResults);
