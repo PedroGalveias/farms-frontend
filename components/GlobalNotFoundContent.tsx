@@ -1,4 +1,5 @@
 "use client";
+import { localizeHref } from "@/lib/i18n-core";
 
 import { useEffect, useSyncExternalStore } from "react";
 import GoBackButton from "@/components/GoBackButton";
@@ -94,7 +95,10 @@ export default function GlobalNotFoundContent() {
           className="rise-in mt-9 flex flex-wrap items-center gap-3"
           style={{ ["--rise-delay" as string]: "260ms" }}
         >
-          <GoBackButton label={copy.back} />
+          <GoBackButton
+            fallbackHref={localizeHref("/", locale)}
+            label={copy.back}
+          />
           {/* This page has no app shell, so the directory needs a real document
               load to establish providers and chrome. */}
           <a

@@ -1,3 +1,4 @@
+import { localizeHref } from "@/lib/i18n-core";
 import { lang as rootLang } from "next/root-params";
 import GoBackButton from "@/components/GoBackButton";
 import SiteFooter from "@/components/SiteFooter";
@@ -35,7 +36,10 @@ export default async function NotFoundPage() {
           className="rise-in mt-9"
           style={{ ["--rise-delay" as string]: "260ms" }}
         >
-          <GoBackButton label={MESSAGES[locale].not_found_back} />
+          <GoBackButton
+            fallbackHref={localizeHref("/", locale)}
+            label={MESSAGES[locale].not_found_back}
+          />
         </div>
       </main>
 

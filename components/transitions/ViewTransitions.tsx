@@ -7,6 +7,8 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { localizeHref } from "@/lib/i18n-core";
 import { usePathname, useRouter } from "next/navigation";
 import {
   prefersReducedMotion,
@@ -135,6 +137,10 @@ export default function ViewTransitions({
 export function useViewTransitionNavigate(): (href: string) => void {
   const ctx = useContext(ViewTransitionsContext);
   const router = useRouter();
-  if (!ctx) return (href: string) => router.push(href);
-  return ctx.navigate;
+  const { locale } = useLanguage();
+  return (href: string) => {
+    const target = localizeHref(href, locale);
+    if (ctx) ctx.navigate(target);
+    else router.push(target);
+  };
 }

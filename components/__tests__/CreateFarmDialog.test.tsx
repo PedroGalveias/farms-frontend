@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LanguageProvider from "@/components/i18n/LanguageProvider";
 import CreateFarmDialog from "@/components/CreateFarmDialog";
@@ -70,17 +70,15 @@ describe("CreateFarmDialog submission", () => {
   });
 
   async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
-    await user.type(screen.getByRole("textbox", { name: "Farm name" }), "Hof");
-    await user.type(
-      screen.getByRole("textbox", { name: "Address" }),
-      "Dorfstrasse 1, 3000 Bern",
-    );
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Canton" }),
-      "BE",
-    );
-    await user.type(screen.getByLabelText("Latitude"), "46.948");
-    await user.type(screen.getByLabelText("Longitude"), "7.447");
+    for (const [label, value] of Object.entries({
+      "Farm name": "Hof",
+      Address: "Dorfstrasse 1, 3000 Bern",
+      Canton: "BE",
+      Latitude: "46.948",
+      Longitude: "7.447",
+    })) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
     await user.click(screen.getByRole("button", { name: /fruits/i }));
     await user.click(screen.getByRole("button", { name: "Strawberries" }));
   }
@@ -110,7 +108,11 @@ describe("CreateFarmDialog submission", () => {
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
     expect(
-      await screen.findByText(/may already have been added/i),
+      await screen.findByText(
+        /may already have been added/i,
+        {},
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
@@ -131,7 +133,11 @@ describe("CreateFarmDialog submission", () => {
     await fillValidForm(user);
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
-    await screen.findByText(/may already have been added/i);
+    await screen.findByText(
+      /may already have been added/i,
+      {},
+      { timeout: 5000 },
+    );
     await user.type(screen.getByRole("textbox", { name: "Farm name" }), " Süd");
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 

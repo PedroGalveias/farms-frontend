@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import LanguageProvider from "@/components/i18n/LanguageProvider";
 import AuthProvider, {
@@ -23,10 +24,13 @@ const MEMBER = { user_id: "u1", role: "user", username: "heidi" };
 let api: ReturnType<typeof useAuth> | null = null;
 
 function Probe() {
-  api = useAuth();
+  const auth = useAuth();
+  useEffect(() => {
+    api = auth;
+  }, [auth]);
   return (
     <p data-testid="state">
-      {api.loading ? "loading" : (api.user?.username ?? "anonymous")}
+      {auth.loading ? "loading" : (auth.user?.username ?? "anonymous")}
     </p>
   );
 }
