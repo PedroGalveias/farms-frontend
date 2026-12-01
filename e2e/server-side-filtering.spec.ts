@@ -23,7 +23,10 @@ import { expect, test, type Page } from "@playwright/test";
  * real value; every caller here asserts on a positive total anyway.
  */
 async function reportedTotal(page: Page, url: string): Promise<number> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(url);
+  // The streamed count can precede hydration; wait for handlers before interacting.
+  await page.waitForLoadState("networkidle");
 
   return currentReportedTotal(page);
 }
@@ -50,6 +53,7 @@ test.describe("server-side directory filtering", () => {
     await page.waitForLoadState("networkidle");
 
     const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    await trigger.scrollIntoViewIfNeeded();
     await expect(async () => {
       if ((await trigger.getAttribute("aria-expanded")) !== "true") {
         await trigger.click();
@@ -89,6 +93,7 @@ test.describe("server-side directory filtering", () => {
   }) => {
     await reportedTotal(page, "/?canton=BE");
     const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    await trigger.scrollIntoViewIfNeeded();
     await expect(async () => {
       if ((await trigger.getAttribute("aria-expanded")) !== "true") {
         await trigger.click();
