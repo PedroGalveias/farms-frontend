@@ -95,11 +95,12 @@ async function CantonContent({
   const upper = code.toUpperCase();
   const name = getCantonName(upper);
   const regionKey = getRegionKeyForCanton(upper);
-  const apiFacets = await getFarmFacets(locale);
-  const [cantonFarms, fallbackFarms] = await Promise.all([
+  const facetsPromise = getFarmFacets(locale);
+  const [apiFacets, cantonFarms] = await Promise.all([
+    facetsPromise,
     safeGetFarms(locale, { canton: upper, sort: "name" }),
-    apiFacets ? Promise.resolve([]) : safeGetFarms(locale),
   ]);
+  const fallbackFarms = apiFacets ? [] : await safeGetFarms(locale);
 
   const farms = cantonFarms
     .filter((farm) => farm.canton.toUpperCase() === upper)

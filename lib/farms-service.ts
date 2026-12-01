@@ -106,7 +106,8 @@ const FARMS_MAX_PAGES = 100;
 // a backend that is paying for them. Ramping costs one extra wave on a large
 // dataset and nothing at all on a small one — a directory that fits in two
 // pages still makes exactly two requests.
-const FARMS_PAGE_CONCURRENCY = 6;
+const FARMS_PAGE_CONCURRENCY =
+  process.env.NEXT_PHASE === "phase-production-build" ? 2 : 6;
 
 /**
  * The `GET /farms` filter subset the directory sends.
@@ -347,7 +348,12 @@ export async function getFarmsSnapshot(
   locale: Locale = DEFAULT_LOCALE,
   query: FarmsQuery = {},
 ): Promise<FarmsSnapshot> {
-  const result = await cachedFarms(locale, canonicalizeFarmsQuery(query));
+  // List responses are locale-independent; taxonomy and detail caches retain locale.
+  void locale;
+  const result = await cachedFarms(
+    DEFAULT_LOCALE,
+    canonicalizeFarmsQuery(query),
+  );
   if ("failure" in result) {
     throw new FarmsApiError(result.failure.message, result.failure.status);
   }

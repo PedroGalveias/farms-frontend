@@ -12,7 +12,6 @@ import {
   FarmsApiError,
   getFarmFacets,
   getFarmsSnapshot,
-  getFarmsHealth,
 } from "@/lib/farms-service";
 import {
   narrowsTheDirectory,
@@ -105,8 +104,7 @@ async function HomeDirectory({
   const query = initialFacets ? toFarmsQuery(initialParams) : {};
   const isNarrowed = narrowsTheDirectory(query);
 
-  const [healthResult, farmsResult] = await Promise.allSettled([
-    getFarmsHealth(),
+  const [farmsResult] = await Promise.allSettled([
     getFarmsSnapshot(locale, query),
   ]);
 
@@ -127,7 +125,7 @@ async function HomeDirectory({
 
   let serviceStatus: ServiceStatus = "online";
 
-  if (healthResult.status === "rejected" || !healthResult.value) {
+  if (farmsResult.status === "rejected") {
     serviceStatus = "offline";
   } else if (loadError) {
     serviceStatus = "degraded";
@@ -135,6 +133,14 @@ async function HomeDirectory({
 
   return (
     <FarmsPageShell
+      month={
+        Number(
+          new Intl.DateTimeFormat("en", {
+            month: "numeric",
+            timeZone: "Europe/Zurich",
+          }).format(new Date()),
+        ) - 1
+      }
       initialFarms={farms}
       initialFacets={initialFacets}
       initialParams={initialParams}

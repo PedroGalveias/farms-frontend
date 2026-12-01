@@ -91,13 +91,14 @@ async function ProductContent({
     notFound();
   }
 
-  const apiFacets = await getFarmFacets(locale);
+  const facetsPromise = getFarmFacets(locale);
   const apiSlug = categorySlug(category);
   const query = apiSlug ? { categories: [apiSlug] } : {};
-  const [categoryFarms, fallbackFarms] = await Promise.all([
+  const [apiFacets, categoryFarms] = await Promise.all([
+    facetsPromise,
     safeGetFarms(locale, query),
-    apiFacets ? Promise.resolve([]) : safeGetFarms(locale),
   ]);
+  const fallbackFarms = apiFacets ? [] : await safeGetFarms(locale);
   const farms = categoryFarms
     .filter((farm) => matchesCategories(farm, [category], "any"))
     .sort((a, b) => a.name.localeCompare(b.name));

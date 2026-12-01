@@ -100,29 +100,15 @@ describe("service worker asset caching", () => {
     expect(cache.put).not.toHaveBeenCalled();
   });
 
-  it("returns a cached asset immediately and refreshes it in the background", async () => {
-    const cached = new Response("cached");
-    cachesMock.match.mockResolvedValue(cached);
-    let resolveFetch: (response: Response) => void;
-    vi.mocked(fetch).mockReturnValue(
-      new Promise<Response>((resolve) => {
-        resolveFetch = resolve;
-      }),
+  it("serves an immutable asset without fetching or writing again", async () => {
+    cachesMock.match.mockResolvedValue(new Response("cached"));
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/chunk.js"),
     );
-
-    const request = new Request("https://farms.test/_next/static/chunk.js");
-    const { event, response, settle } = await dispatchFetch(request);
-
-    expect(event.waitUntil).toHaveBeenCalledTimes(1);
     await expect(response.text()).resolves.toBe("cached");
-    expect(cache.put).not.toHaveBeenCalled();
-
-    resolveFetch!(new Response("fresh"));
     await settle();
-
-    expect(cache.put).toHaveBeenCalledWith(request, expect.any(Response));
-    const cachedResponse = vi.mocked(cache.put).mock.calls[0][1];
-    await expect(cachedResponse.text()).resolves.toBe("fresh");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cache.put).not.toHaveBeenCalled();
   });
 
   it("evicts the oldest dynamic entries once the cache is bounded", async () => {

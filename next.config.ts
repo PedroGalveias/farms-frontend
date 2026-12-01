@@ -64,6 +64,9 @@ const nextConfig: NextConfig = {
   // prerendered under Cache Components — see the file's own note.
   experimental: {
     globalNotFound: true,
+    // Limit simultaneous prerender walks against the shared backend.
+    cpus: 2,
+    staticGenerationMaxConcurrency: 2,
 
     // `prefetchInlining` is NOT enabled — measured, and it is a trade rather
     // than a win.

@@ -188,25 +188,13 @@ self.addEventListener("fetch", (event) => {
   if (isCacheableAsset(url)) {
     // Start revalidation immediately, even for a cache hit. Its lifetime is
     // registered while the fetch event is still being dispatched.
-    const network = fetch(request);
-    event.waitUntil(
-      network
-        .then((response) => cacheResponse(request, response))
-        .catch(() => undefined),
-    );
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        // Serve a cached asset immediately, then refresh it in the
-        // background. This keeps repeat visits fast without pinning a user
-        // to a stale hashed asset should a deployment change its contents.
-        if (cached) {
-          // The revalidation is deliberately detached from the response;
-          // failures should not turn a valid cached asset into an error.
-          return cached;
-        }
-
-        return network;
-      }),
-    );
+    const response = caches.match(request).then(async (cached) => {
+      if (cached) return cached;
+      const network = await fetch(request);
+      await cacheResponse(request, network);
+      return network;
+    });
+    event.waitUntil(response.then(() => undefined).catch(() => undefined));
+    event.respondWith(response);
   }
 });
