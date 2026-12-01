@@ -18,12 +18,14 @@ import {
 import { groupCantonsByRegion } from "@/lib/farms";
 import { facetsFromFarms, type DirectoryFacets } from "@/lib/directory-facets";
 import {
+  directorySearchText,
   farmDistanceKm,
   getCantonCounts,
   getCategoryCounts,
   matchesCanton,
   matchesCategories,
   matchesSearch,
+  normalizeDirectorySearch,
   withinRadius,
   type CategoryMatchMode,
 } from "@/lib/directory";
@@ -261,7 +263,17 @@ export function useFarmDirectory(
     [categoryOptions, facets],
   );
 
-  const normalizedSearchTerm = deferredSearchTerm.trim().toLowerCase();
+  const normalizedSearchTerm = normalizeDirectorySearch(deferredSearchTerm);
+
+  // Folding diacritics per farm on every keystroke would cost more than the
+  // filter itself; the haystacks only change with the farm list.
+  const searchTextByFarmId = useMemo(() => {
+    const texts = new Map<string, string>();
+    for (const farm of initialFarms) {
+      texts.set(farm.id, directorySearchText(farm));
+    }
+    return texts;
+  }, [initialFarms]);
 
   // "Nearest" only makes sense with a location; fall back gracefully so the
   // sort control always reflects a real, selectable option.
@@ -329,7 +341,11 @@ export function useFarmDirectory(
     return getCategoryCounts(
       initialFarms.filter(
         (farm) =>
-          matchesSearch(farm, normalizedSearchTerm) &&
+          matchesSearch(
+            farm,
+            normalizedSearchTerm,
+            searchTextByFarmId.get(farm.id),
+          ) &&
           matchesCanton(farm, selectedCanton) &&
           passesRadius(farm),
       ),
@@ -340,6 +356,7 @@ export function useFarmDirectory(
     initialParams.selectedCategories.length,
     isNarrowed,
     normalizedSearchTerm,
+    searchTextByFarmId,
     selectedCanton,
     passesRadius,
   ]);
@@ -353,7 +370,11 @@ export function useFarmDirectory(
     return getCantonCounts(
       initialFarms.filter(
         (farm) =>
-          matchesSearch(farm, normalizedSearchTerm) &&
+          matchesSearch(
+            farm,
+            normalizedSearchTerm,
+            searchTextByFarmId.get(farm.id),
+          ) &&
           matchesCategories(farm, selectedCategories, categoryMatchMode) &&
           passesRadius(farm),
       ),
@@ -364,6 +385,7 @@ export function useFarmDirectory(
     initialParams.selectedCanton,
     isNarrowed,
     normalizedSearchTerm,
+    searchTextByFarmId,
     selectedCategories,
     categoryMatchMode,
     passesRadius,
@@ -373,7 +395,11 @@ export function useFarmDirectory(
   const ranked = useMemo(() => {
     const matched = initialFarms.filter(
       (farm) =>
-        matchesSearch(farm, normalizedSearchTerm) &&
+        matchesSearch(
+          farm,
+          normalizedSearchTerm,
+          searchTextByFarmId.get(farm.id),
+        ) &&
         matchesCanton(farm, selectedCanton) &&
         matchesCategories(farm, selectedCategories, categoryMatchMode) &&
         passesRadius(farm),
@@ -414,6 +440,7 @@ export function useFarmDirectory(
   }, [
     initialFarms,
     normalizedSearchTerm,
+    searchTextByFarmId,
     selectedCanton,
     selectedCategories,
     categoryMatchMode,

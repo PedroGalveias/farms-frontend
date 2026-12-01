@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { fuzzyScore, rankCommands, type CommandItem } from "@/lib/command";
 
 describe("fuzzyScore", () => {
+  it("folds diacritics on both sides", () => {
+    expect(fuzzyScore("zurich", "8001 Zürich")).not.toBeNull();
+    expect(fuzzyScore("Zürich", "8001 Zurich")).not.toBeNull();
+    expect(fuzzyScore("gemuse", "Gemüse")).toBe(fuzzyScore("gemüse", "Gemüse"));
+  });
+
   it("matches an empty query against anything with a neutral score", () => {
     expect(fuzzyScore("", "Berghof")).toBe(0);
   });

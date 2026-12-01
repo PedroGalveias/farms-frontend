@@ -86,16 +86,15 @@ describe("CreateFarmDialog submission", () => {
   }
 
   // The dialog also loads the taxonomy; only the create POSTs matter here.
-  function createCalls(spy: ReturnType<typeof vi.spyOn>) {
-    return spy.mock.calls.filter(
-      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
-    );
+  type FetchSpy = { mock: { calls: Array<[unknown, RequestInit?]> } };
+
+  function createCalls(spy: FetchSpy) {
+    return spy.mock.calls.filter(([, init]) => init?.method === "POST");
   }
 
-  function sentKeys(spy: ReturnType<typeof vi.spyOn>) {
+  function sentKeys(spy: FetchSpy) {
     return createCalls(spy).map(
-      ([, init]) =>
-        JSON.parse(String((init as RequestInit).body)).idempotency_key,
+      ([, init]) => JSON.parse(String(init?.body)).idempotency_key,
     );
   }
 

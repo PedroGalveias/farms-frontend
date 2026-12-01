@@ -12,6 +12,7 @@ import {
   toCommandFarm,
   toQuickSearchFarm,
   withinRadius,
+  normalizeDirectorySearch,
 } from "@/lib/directory";
 import type { Farm } from "@/types/farm";
 
@@ -58,10 +59,37 @@ describe("matchesSearch", () => {
     expect(
       matchesSearch(makeFarm({ address: "Bahnhofstrasse" }), "bahnhof"),
     ).toBe(true);
-    expect(matchesSearch(makeFarm({ categories: ["Gemüse"] }), "gemü")).toBe(
-      true,
+    expect(
+      matchesSearch(
+        makeFarm({ categories: ["Gemüse"] }),
+        normalizeDirectorySearch("gemü"),
+      ),
+    ).toBe(true);
+    expect(
+      matchesSearch(
+        makeFarm({ name: "Hof" }),
+        normalizeDirectorySearch("zürich"),
+      ),
+    ).toBe(false);
+  });
+
+  it("folds diacritics so plain-ASCII typing finds Swiss names", () => {
+    // Quick search already folded; the directory and ⌘K only lower-cased, so
+    // "zurich" and "gemuse" found nothing there.
+    const farm = makeFarm({
+      address: "Seestrasse 1, 8001 Zürich",
+      categories: ["Gemüse"],
+    });
+    for (const query of ["zurich", "Zürich", "ZURICH", " gemuse ", "Gemüse"]) {
+      expect(matchesSearch(farm, normalizeDirectorySearch(query))).toBe(true);
+    }
+  });
+
+  it("never matches across two fields", () => {
+    const farm = makeFarm({ name: "Berg", address: "Hof 1" });
+    expect(matchesSearch(farm, normalizeDirectorySearch("berghof"))).toBe(
+      false,
     );
-    expect(matchesSearch(makeFarm({ name: "Hof" }), "zürich")).toBe(false);
   });
 });
 

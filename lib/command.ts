@@ -2,6 +2,8 @@
 // so it can be unit-tested in isolation; the palette component supplies the
 // candidate items (farms, products, pages, actions) and resolves a selection.
 
+import { foldText } from "@/lib/text-fold";
+
 export type CommandKind = "page" | "action" | "farm" | "product" | "canton";
 
 export interface CommandItem {
@@ -22,8 +24,10 @@ export interface CommandItem {
  * everything with a neutral score.
  */
 export function fuzzyScore(query: string, text: string): number | null {
-  const q = query.toLowerCase().trim();
-  const t = text.toLowerCase();
+  // Fold diacritics on both sides so "zurich" finds "Zürich" (the score is all
+  // that leaves this function, so folded indices are never mapped back).
+  const q = foldText(query).trim();
+  const t = foldText(text);
   if (q === "") return 0;
 
   const index = t.indexOf(q);

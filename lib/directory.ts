@@ -1,4 +1,5 @@
 import { getFarmGroups } from "@/lib/farms";
+import { foldText } from "@/lib/text-fold";
 import {
   haversineDistanceKm,
   parseQuickSearchCoordinates,
@@ -12,21 +13,32 @@ export type CategoryMatchMode = "all" | "any";
 export const RADIUS_OPTIONS = [10, 25, 50] as const;
 
 /**
- * Whether a farm matches the free-text directory search (name, address, or a raw
- * category string). `normalizedSearch` is expected pre-trimmed and lower-cased;
- * an empty string matches every farm.
+ * The folded text the directory search looks in: name, address and raw
+ * category strings, one per line so a query never matches across two fields.
+ * Precompute it once per farm (see `useFarmDirectory`) rather than per
+ * keystroke.
  */
-export function matchesSearch(farm: Farm, normalizedSearch: string): boolean {
-  if (normalizedSearch.length === 0) {
-    return true;
-  }
-  return (
-    farm.name.toLowerCase().includes(normalizedSearch) ||
-    farm.address.toLowerCase().includes(normalizedSearch) ||
-    farm.categories.some((category) =>
-      category.toLowerCase().includes(normalizedSearch),
-    )
-  );
+export function directorySearchText(farm: Farm): string {
+  return foldText([farm.name, farm.address, ...farm.categories].join("\n"));
+}
+
+/**
+ * Whether a farm matches the free-text directory search (name, address, or a raw
+ * category string). `normalizedSearch` must come from `normalizeDirectorySearch`;
+ * an empty string matches every farm. Pass the farm's precomputed
+ * `directorySearchText` when filtering a whole list.
+ */
+export function matchesSearch(
+  farm: Farm,
+  normalizedSearch: string,
+  searchText: string = directorySearchText(farm),
+): boolean {
+  return normalizedSearch.length === 0 || searchText.includes(normalizedSearch);
+}
+
+/** Trim and fold a typed directory query (see `matchesSearch`). */
+export function normalizeDirectorySearch(value: string): string {
+  return foldText(value.trim());
 }
 
 /** Whether a farm is in the selected canton ("all" matches every canton). */
