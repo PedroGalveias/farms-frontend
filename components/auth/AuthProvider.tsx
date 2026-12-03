@@ -11,7 +11,11 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { isAuthUser, type AuthUser } from "@/lib/auth";
-import AuthModal, { type AuthMode } from "@/components/auth/AuthModal";
+import AuthModal, {
+  type AuthMode,
+  type LoginResult,
+} from "@/components/auth/AuthModal";
+import { runSessionMutation } from "@/lib/session-mutations";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -29,6 +33,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 /** How long to wait before re-checking a session the backend couldn't answer. */
 export const SESSION_RETRY_DELAY_MS = 4000;
 
+/** Upper bound for a login or logout request before its outcome is re-checked. */
+export const SESSION_MUTATION_TIMEOUT_MS = 15_000;
+
 export default function AuthProvider({
   children,
 }: {
@@ -40,11 +47,13 @@ export default function AuthProvider({
   const [mode, setMode] = useState<AuthMode | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
-  // Every session-changing action (hydrate, refresh, login, logout) takes a
-  // new generation. A /me response is applied only if no newer action started
-  // while it was in flight — otherwise a slow anonymous hydrate could land
-  // after a successful login and sign the visitor straight back out.
+  // /me results are applied only if no newer check or committed mutation
+  // happened. Mutations are serialized by `runSessionMutation` and commit
+  // inside it. Ordering is per tab. Concurrent login/logout in different tabs
+  // of the same browser keeps the pre-existing last-response-wins cookie
+  // behaviour, and other tabs do not update until their next session check.
   const generationRef = useRef(0);
+  const mountedRef = useRef(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const beginGeneration = useCallback(() => {
@@ -94,6 +103,7 @@ export default function AuthProvider({
   // whole app dynamic). One bounded retry covers a backend that is still
   // waking up; any later session action cancels it.
   useEffect(() => {
+    mountedRef.current = true;
     const generation = beginGeneration();
     void checkSession(generation).then((outcome) => {
       if (outcome !== "failed" || generation !== generationRef.current) return;
@@ -104,6 +114,7 @@ export default function AuthProvider({
     });
     return () => {
       // Invalidate anything still in flight and drop the pending retry.
+      mountedRef.current = false;
       beginGeneration();
     };
   }, [beginGeneration, checkSession]);
@@ -121,17 +132,86 @@ export default function AuthProvider({
     setNoticeKey(null);
   }, []);
 
+  // Applies a mutation's result. Called only inside a runSessionMutation
+  // callback, synchronously after the response is processed; this is the only
+  // place a mutation bumps the generation. Not generation-gated, only
+  // mount-gated.
+  const commit = useCallback(
+    (next: AuthUser | null): boolean => {
+      if (!mountedRef.current) return false;
+      beginGeneration();
+      setUser(next);
+      setLoading(false);
+      return true;
+    },
+    [beginGeneration],
+  );
+
+  // Re-checks /me when a mutation's outcome is unknown. Runs outside the FIFO.
+  const verify = useCallback(async (): Promise<void> => {
+    if (!mountedRef.current) return;
+    await checkSession(beginGeneration());
+  }, [beginGeneration, checkSession]);
+
   const logout = useCallback(async () => {
-    beginGeneration();
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // Cookie is cleared best-effort by the handler; drop local state anyway.
-    }
-    setUser(null);
-    setLoading(false);
-    router.refresh();
-  }, [beginGeneration, router]);
+    const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
+    const outcome = await runSessionMutation(async () => {
+      try {
+        await fetch("/api/auth/logout", { method: "POST", signal });
+      } catch {
+        return "unknown" as const; // response never processed; cookie state unknown
+      }
+      // Any HTTP status: the route always clears the cookie.
+      return commit(null) ? ("committed" as const) : ("unmounted" as const);
+    });
+    if (outcome === "committed") router.refresh();
+    else if (outcome === "unknown") await verify();
+  }, [commit, router, verify]);
+
+  const login = useCallback(
+    async (credentials: {
+      email: string;
+      password: string;
+    }): Promise<LoginResult> => {
+      const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
+      const { result, committed } = await runSessionMutation(async () => {
+        let res: Response;
+        try {
+          res = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(credentials),
+            signal,
+          });
+        } catch {
+          return {
+            result: { ok: false, status: null } as LoginResult,
+            committed: false,
+          };
+        }
+        if (!res.ok) {
+          return {
+            result: { ok: false, status: res.status } as LoginResult,
+            committed: false,
+          };
+        }
+        const body: unknown = await res.json().catch(() => null);
+        return {
+          result: { ok: true } as LoginResult,
+          committed: isAuthUser(body) && commit(body),
+        };
+      });
+      // Unreadable body, failed login (the route relays Set-Cookie on any
+      // status) or network error: re-check who we are.
+      if (!committed) await verify();
+      if (result.ok && mountedRef.current) {
+        router.refresh();
+        closeAuth();
+      }
+      return result;
+    },
+    [closeAuth, commit, router, verify],
+  );
 
   // Open the login modal when arriving with ?auth=login (e.g. after verifying
   // an email), then strip the param so a reload doesn't reopen it.
@@ -163,20 +243,7 @@ export default function AuthProvider({
         noticeKey={noticeKey}
         onClose={closeAuth}
         onSwitch={(next) => setMode(next)}
-        onAuthenticated={async (loggedInUser) => {
-          if (loggedInUser) {
-            // The login response already told us who we are — set it directly
-            // and skip the extra /me round-trip. Taking a generation drops any
-            // /me check that was still in flight from before the login.
-            beginGeneration();
-            setUser(loggedInUser);
-            setLoading(false);
-            router.refresh();
-          } else {
-            await refresh();
-          }
-          closeAuth();
-        }}
+        onLogin={login}
       />
     </AuthContext.Provider>
   );

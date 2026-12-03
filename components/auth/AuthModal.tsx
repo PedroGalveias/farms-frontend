@@ -9,13 +9,11 @@ import {
 } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import {
-  isAuthUser,
   mapAuthError,
   normaliseUsername,
   validateEmailFormat,
   validatePassword,
   validateUsername,
-  type AuthUser,
 } from "@/lib/auth";
 import { useT } from "@/components/i18n/LanguageProvider";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
@@ -23,12 +21,17 @@ import LetterToFarm from "@/components/auth/LetterToFarm";
 
 export type AuthMode = "login" | "register";
 
+export type LoginResult = { ok: true } | { ok: false; status: number | null };
+
 interface AuthModalProps {
   mode: AuthMode | null;
   noticeKey: string | null;
   onClose: () => void;
   onSwitch: (mode: AuthMode) => void;
-  onAuthenticated: (user?: AuthUser) => void;
+  onLogin: (credentials: {
+    email: string;
+    password: string;
+  }) => Promise<LoginResult>;
 }
 
 const fieldClassName =
@@ -48,7 +51,7 @@ export default function AuthModal({
   noticeKey,
   onClose,
   onSwitch,
-  onAuthenticated,
+  onLogin,
 }: AuthModalProps) {
   const t = useT();
   const [username, setUsername] = useState("");
@@ -202,32 +205,30 @@ export default function AuthModal({
 
     setPending(true);
     try {
-      const endpoint = isLogin ? "/api/auth/login" : "/api/auth/register";
-      const body = isLogin
-        ? { email: email.trim(), password }
-        : {
+      if (isLogin) {
+        // The provider queues the request behind any in-flight logout and
+        // falls back to /me itself; awaiting it keeps `pending` set until the
+        // session is settled.
+        const result = await onLogin({ email: email.trim(), password });
+        if (!result.ok) {
+          setFormError(
+            t(
+              result.status === null
+                ? "auth_err_generic"
+                : mapAuthError(result.status),
+            ),
+          );
+        }
+      } else {
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             username: normaliseUsername(username),
             email: email.trim(),
             password,
-          };
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-      if (isLogin) {
-        if (res.ok) {
-          // Reuse the login response {user_id, role} so the provider doesn't
-          // have to round-trip /me again right after.
-          // Validate it: any truthy JSON used to count as a signed-in user.
-          // Without a recognisable user the provider falls back to /me.
-          const body: unknown = await res.json().catch(() => null);
-          onAuthenticated(isAuthUser(body) ? body : undefined);
-          return;
-        }
-        setFormError(t(mapAuthError(res.status)));
-      } else {
+          }),
+        });
         if (res.status === 202 || res.ok) {
           setRegistered(true);
           return;

@@ -1,13 +1,37 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEffect } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import LanguageProvider from "@/components/i18n/LanguageProvider";
 import AuthProvider, {
   SESSION_RETRY_DELAY_MS,
   useAuth,
 } from "@/components/auth/AuthProvider";
 
+// Each mounted provider can get its own router, so a test can tell which
+// provider asked for a refresh.
+const routerState = vi.hoisted(() => ({
+  current: { refresh: (): void => undefined },
+}));
+
+vi.mock("next/navigation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/navigation")>();
+  return {
+    ...actual,
+    usePathname: () => "/",
+    useSearchParams: () => new URLSearchParams(),
+    useRouter: () => ({
+      push: () => {},
+      replace: () => {},
+      back: () => {},
+      forward: () => {},
+      prefetch: () => {},
+      refresh: () => routerState.current.refresh(),
+    }),
+  };
+});
+
 afterEach(() => {
+  routerState.current = { refresh: () => undefined };
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -127,5 +151,213 @@ describe("AuthProvider", () => {
       vi.advanceTimersByTime(SESSION_RETRY_DELAY_MS * 2);
     });
     expect(pending).toHaveLength(1);
+  });
+});
+
+const LOGIN_USER = { user_id: "u2", role: "user", username: "greta" };
+
+type HeldRequest = {
+  url: string;
+  resolve: (response: Response) => void;
+  reject: (error: unknown) => void;
+};
+
+/** A fetch mock that holds every request until the test settles it. */
+function heldFetch() {
+  const requests: HeldRequest[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    (input) =>
+      new Promise<Response>((resolve, reject) => {
+        requests.push({ url: String(input), resolve, reject });
+      }),
+  );
+  return {
+    requests,
+    to(path: string) {
+      return requests.filter((request) => request.url.includes(path));
+    },
+    /** Mutation endpoints in the order they were fetched. */
+    mutationOrder() {
+      return requests
+        .map((request) => request.url)
+        .filter((url) => /\/api\/auth\/(login|logout)/.test(url))
+        .map((url) => url.replace(/^.*\/api\/auth\//, ""));
+    },
+  };
+}
+
+/** Lets queued mutations reach fetch, then answers the chosen request. */
+async function settle(
+  request: () => HeldRequest | undefined,
+  response: Response,
+) {
+  await act(async () => {});
+  const held = request();
+  expect(held).toBeDefined();
+  await act(async () => {
+    held!.resolve(response);
+  });
+}
+
+function submitLogin() {
+  fireEvent.change(screen.getByLabelText(/email/i), {
+    target: { value: "greta@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText(/^password$/i), {
+    target: { value: "correct-horse" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^log in$/i }));
+}
+
+describe("AuthProvider session mutations", () => {
+  it("runs a newer login only after an in-flight logout has finished", async () => {
+    const net = heldFetch();
+    renderProvider();
+    await settle(() => net.to("/api/auth/me")[0], json(200, { user: MEMBER }));
+    expect(screen.getByTestId("state")).toHaveTextContent("heidi");
+
+    let loggedOut!: Promise<void>;
+    await act(async () => {
+      loggedOut = api!.logout();
+    });
+    act(() => api!.openAuth("login"));
+    submitLogin();
+    await act(async () => {});
+    expect(net.to("/api/auth/login")).toHaveLength(0);
+
+    await settle(
+      () => net.to("/api/auth/logout")[0],
+      new Response(null, { status: 204 }),
+    );
+    await act(async () => {
+      await loggedOut;
+    });
+    await settle(() => net.to("/api/auth/login")[0], json(200, LOGIN_USER));
+
+    expect(net.mutationOrder()).toEqual(["logout", "login"]);
+    expect(screen.getByTestId("state")).toHaveTextContent("greta");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the earlier session when a newer login fails", async () => {
+    const net = heldFetch();
+    renderProvider();
+    await settle(() => net.to("/api/auth/me")[0], json(200, { user: null }));
+    act(() => api!.openAuth("login"));
+
+    submitLogin();
+    // Login 1 succeeds, but its body is unreadable: the provider falls back
+    // to /me, which stays held — the form must stay busy meanwhile.
+    await settle(
+      () => net.to("/api/auth/login")[0],
+      new Response("not json", { status: 200 }),
+    );
+    expect(net.to("/api/auth/me")).toHaveLength(2);
+    const submit = screen.getByRole("button", { name: /^log in$/i });
+    expect(submit).toBeDisabled();
+
+    // Force a second submit anyway; it is rate limited.
+    fireEvent.submit(submit.closest("form")!);
+    await act(async () => {});
+    await settle(
+      () => net.to("/api/auth/login")[1],
+      json(429, { error: "slow" }),
+    );
+    const me = net.to("/api/auth/me");
+    expect(me).toHaveLength(3);
+
+    // The older check answers "anonymous" (stale), the newer one the member.
+    await settle(() => me[1], json(200, { user: null }));
+    await settle(() => me[2], json(200, { user: MEMBER }));
+    expect(screen.getByTestId("state")).toHaveTextContent("heidi");
+  });
+
+  it("does not let a /me check started before logout restore the user", async () => {
+    const net = heldFetch();
+    renderProvider();
+    await settle(() => net.to("/api/auth/me")[0], json(200, { user: MEMBER }));
+
+    let refreshed!: Promise<void>;
+    act(() => {
+      refreshed = api!.refresh();
+    });
+    let loggedOut!: Promise<void>;
+    await act(async () => {
+      loggedOut = api!.logout();
+    });
+    await settle(
+      () => net.to("/api/auth/logout")[0],
+      new Response(null, { status: 204 }),
+    );
+    await act(async () => {
+      await loggedOut;
+    });
+    expect(screen.getByTestId("state")).toHaveTextContent("anonymous");
+
+    await settle(() => net.to("/api/auth/me")[1], json(200, { user: MEMBER }));
+    await act(async () => {
+      await refreshed;
+    });
+    expect(screen.getByTestId("state")).toHaveTextContent("anonymous");
+  });
+
+  it("re-verifies the session when the logout request fails", async () => {
+    const net = heldFetch();
+    renderProvider();
+    await settle(() => net.to("/api/auth/me")[0], json(200, { user: MEMBER }));
+
+    let loggedOut!: Promise<void>;
+    await act(async () => {
+      loggedOut = api!.logout();
+    });
+    await act(async () => {});
+    await act(async () => {
+      net.to("/api/auth/logout")[0].reject(new TypeError("offline"));
+    });
+    expect(net.to("/api/auth/me")).toHaveLength(2);
+    await settle(() => net.to("/api/auth/me")[1], json(200, { user: MEMBER }));
+    await act(async () => {
+      await loggedOut;
+    });
+    expect(screen.getByTestId("state")).toHaveTextContent("heidi");
+  });
+
+  it("orders a remounted provider's login after the old provider's logout", async () => {
+    const net = heldFetch();
+    const firstRefresh = vi.fn();
+    routerState.current = { refresh: firstRefresh };
+    const first = renderProvider();
+    await settle(() => net.to("/api/auth/me")[0], json(200, { user: MEMBER }));
+
+    let loggedOut!: Promise<void>;
+    await act(async () => {
+      loggedOut = api!.logout();
+    });
+    first.unmount();
+
+    const secondRefresh = vi.fn();
+    routerState.current = { refresh: secondRefresh };
+    renderProvider();
+    await settle(() => net.to("/api/auth/me")[1], json(200, { user: null }));
+    act(() => api!.openAuth("login"));
+    submitLogin();
+    await act(async () => {});
+    expect(net.to("/api/auth/login")).toHaveLength(0);
+
+    await settle(
+      () => net.to("/api/auth/logout")[0],
+      new Response(null, { status: 204 }),
+    );
+    await act(async () => {
+      await loggedOut;
+    });
+    await settle(() => net.to("/api/auth/login")[0], json(200, LOGIN_USER));
+
+    expect(net.mutationOrder()).toEqual(["logout", "login"]);
+    expect(screen.getByTestId("state")).toHaveTextContent("greta");
+    // The unmounted provider neither committed, re-verified nor refreshed.
+    expect(net.to("/api/auth/me")).toHaveLength(2);
+    expect(firstRefresh).not.toHaveBeenCalled();
+    expect(secondRefresh).toHaveBeenCalledTimes(1);
   });
 });
