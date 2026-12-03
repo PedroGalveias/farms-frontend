@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
 } from "react";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
@@ -125,8 +126,12 @@ export default function ViewTransitions({
       document.removeEventListener("click", onClick, { capture: true });
   }, [navigate]);
 
+  // A stable context value keeps useViewTransitionNavigate's callback stable
+  // across provider re-renders.
+  const value = useMemo(() => ({ navigate }), [navigate]);
+
   return (
-    <ViewTransitionsContext.Provider value={{ navigate }}>
+    <ViewTransitionsContext.Provider value={value}>
       {children}
     </ViewTransitionsContext.Provider>
   );
@@ -138,9 +143,12 @@ export function useViewTransitionNavigate(): (href: string) => void {
   const ctx = useContext(ViewTransitionsContext);
   const router = useRouter();
   const { locale } = useLanguage();
-  return (href: string) => {
-    const target = localizeHref(href, locale);
-    if (ctx) ctx.navigate(target);
-    else router.push(target);
-  };
+  return useCallback(
+    (href: string) => {
+      const target = localizeHref(href, locale);
+      if (ctx) ctx.navigate(target);
+      else router.push(target);
+    },
+    [ctx, router, locale],
+  );
 }

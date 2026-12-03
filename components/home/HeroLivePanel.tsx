@@ -5,6 +5,7 @@ import Link from "@/components/i18n/LocalizedLink";
 import { ArrowRight, Sparkles } from "lucide-react";
 import CountUp from "@/components/motion/CountUp";
 import { useLanguage, useT } from "@/components/i18n/LanguageProvider";
+import { zurichMonthIndex } from "@/lib/farms";
 import { SEASONAL_BY_MONTH, produceEmoji, produceLabel } from "@/lib/seasonal";
 import type { Farm } from "@/types/farm";
 
@@ -30,17 +31,13 @@ export default function HeroLivePanel({
   farmCount,
   cantonCount,
   onOpenFarm,
-  month = Number(
-    new Intl.DateTimeFormat("en", {
-      month: "numeric",
-      timeZone: "Europe/Zurich",
-    }).format(new Date()),
-  ) - 1,
+  month,
 }: HeroLivePanelProps) {
   const t = useT();
   const { locale } = useLanguage();
 
-  const monthItems = SEASONAL_BY_MONTH[month] ?? [];
+  const monthIndex = month ?? zurichMonthIndex();
+  const monthItems = SEASONAL_BY_MONTH[monthIndex] ?? [];
   const inSeason = monthItems.slice(0, IN_SEASON_LIMIT);
   // The chips are a door, not a wall — surface how much more the calendar has.
   const extraCount = monthItems.length - inSeason.length;

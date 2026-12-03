@@ -10,9 +10,10 @@ import {
   taxonomyTagLabel,
 } from "@/lib/taxonomy";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
-import type {
-  QuickSearchMatchMode,
-  QuickSearchProduct,
+import {
+  MAX_QUICK_SEARCH_KEYS,
+  type QuickSearchMatchMode,
+  type QuickSearchProduct,
 } from "@/lib/quick-search";
 import type { FarmTaxonomy } from "@/types/taxonomy";
 
@@ -26,6 +27,9 @@ interface ProductsStepProps {
   onToggleProduct: (product: string) => void;
   products: QuickSearchProduct[];
   selectedProducts: string[];
+  /** The selection is at the cap; further picks are ignored until one is
+   *  removed. Buttons stay enabled so keyboard focus is never dropped. */
+  selectionLimitReached?: boolean;
   starterKeys: string[];
   taxonomy: FarmTaxonomy | null;
 }
@@ -39,6 +43,7 @@ export default function ProductsStep({
   onToggleProduct,
   products,
   selectedProducts,
+  selectionLimitReached = false,
   starterKeys,
   taxonomy,
 }: ProductsStepProps) {
@@ -374,6 +379,12 @@ export default function ProductsStep({
             </button>
           ) : null}
         </div>
+      ) : null}
+
+      {selectionLimitReached ? (
+        <p className="text-sm leading-6 text-ink/70" role="status">
+          {t("qs_selection_limit", { n: MAX_QUICK_SEARCH_KEYS })}
+        </p>
       ) : null}
 
       {selectedCount > 0 ? (

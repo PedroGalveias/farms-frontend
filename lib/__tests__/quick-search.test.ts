@@ -10,9 +10,11 @@ import {
   parseQuickSearchCoordinates,
   productMatchesCategory,
   LAST_SEARCH_STORAGE_KEY,
+  MAX_QUICK_SEARCH_KEYS,
   readLastQuickSearch,
   writeLastQuickSearch,
 } from "@/lib/quick-search";
+import { PRODUCTS } from "@/lib/products";
 import type { Farm } from "@/types/farm";
 
 function makeFarm(overrides: Partial<Farm> = {}): Farm {
@@ -398,6 +400,12 @@ describe("safe selections and match counts", () => {
         1,
       ),
     ).toEqual(["Äpfel"]);
+  });
+  it("keeps exactly the first MAX_QUICK_SEARCH_KEYS valid keys by default", () => {
+    const keys = Object.keys(PRODUCTS).slice(0, 30);
+    expect(keys).toHaveLength(30);
+    expect(MAX_QUICK_SEARCH_KEYS).toBe(24);
+    expect(parseQuickSearchKeys(keys.join(","))).toEqual(keys.slice(0, 24));
   });
   it("counts both modes exactly like ranking regardless of location", () => {
     const farms = [

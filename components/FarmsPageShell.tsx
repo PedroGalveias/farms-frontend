@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AlertTriangle } from "lucide-react";
 import CreateFarmDialog from "@/components/CreateFarmDialog";
 import DirectoryToolbar from "@/components/DirectoryToolbar";
@@ -78,6 +84,12 @@ export default function FarmsPageShell({
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [activeFarm, setActiveFarm] = useState<Farm | null>(null);
+  // Read by openFarm so opening/closing a farm keeps its identity stable and
+  // the memoized DirectoryResults does not re-render.
+  const activeFarmRef = useRef<Farm | null>(null);
+  useEffect(() => {
+    activeFarmRef.current = activeFarm;
+  }, [activeFarm]);
   // Farm whose long-press quick-actions sheet is open (touch).
   const [quickActionsFarm, setQuickActionsFarm] = useState<Farm | null>(null);
 
@@ -131,10 +143,10 @@ export default function FarmsPageShell({
       // farms, e.g. from the docked panel) would duplicate the name and abort.
       runViewTransition(
         () => setActiveFarm(farm),
-        activeFarm ? null : sourceEl,
+        activeFarmRef.current ? null : sourceEl,
       );
     },
-    [recordView, isDesktop, activeFarm],
+    [recordView, isDesktop],
   );
 
   const handleFarmCreated = () => {
@@ -273,14 +285,16 @@ export default function FarmsPageShell({
           ) : null}
 
           <DirectoryResults
-            isNavigating={directory.isNavigating}
+            isUpdating={directory.isUpdating}
+            dataComplete={loadError === null}
+            onRetry={directory.refreshDirectory}
             distanceByFarmId={directory.distanceByFarmId}
             onAddFarm={requestAddFarm}
             onLoadMore={directory.loadMore}
             onLongPressFarm={setQuickActionsFarm}
             onOpenFarm={openFarm}
             onResetFilters={directory.resetFilters}
-            totalFarmCount={initialFarms.length}
+            totalFarmCount={directory.directoryFarmCount}
             viewMode={directory.viewMode}
             visibleCount={directory.visibleCount}
             visibleFarms={directory.visibleFarms}

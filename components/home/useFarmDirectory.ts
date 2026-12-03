@@ -9,7 +9,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/i18n/LanguageProvider";
 import {
   rankMostWanted,
@@ -40,6 +40,7 @@ import {
 } from "@/lib/geolocation";
 import {
   DEFAULT_DIRECTORY_PARAMS,
+  directoryUrlParams,
   parseDirectoryParams,
   serializeDirectoryParams,
   needsServerNavigation,
@@ -103,23 +104,33 @@ export function useFarmDirectory(
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [isRefreshing, startRefreshTransition] = useTransition();
   const [isNavigating, startNavigationTransition] = useTransition();
-  const committedParamsRef = useRef(initialParams);
-  const navigationIntentRef = useRef<string | null>(null);
-  const refreshIntentRef = useRef<string | null>(null);
-  const reconcilingRef = useRef(false);
-
-  useEffect(() => {
-    if (committedParamsRef.current === initialParams) return;
-    committedParamsRef.current = initialParams;
-    const committed = serializeDirectoryParams(initialParams);
-    const owned =
-      committed === navigationIntentRef.current ||
-      committed === refreshIntentRef.current;
-    navigationIntentRef.current = null;
-    refreshIntentRef.current = null;
-    if (owned) return;
-    reconcilingRef.current = true;
-    queueMicrotask(() => {
+  // Last server params object reconciled against, and the canonical key of this
+  // hook's own in-flight navigation/refresh. State (not refs): read during render.
+  const [serverParams, setServerParams] = useState(initialParams);
+  const [requestedKey, setRequestedKey] = useState<string | null>(null);
+  const localState: DirectoryParams = {
+    searchTerm,
+    selectedCanton,
+    selectedCategories,
+    categoryMatchMode,
+    sortOption,
+    radiusKm,
+    viewMode,
+  };
+  const localKey = serializeDirectoryParams(
+    parseDirectoryParams(directoryUrlParams(localState, originCoords !== null)),
+  );
+  // Adjust state during render when the server delivers a new params object, so
+  // a commit never renders new rows through old filters.
+  if (initialParams !== serverParams) {
+    setServerParams(initialParams);
+    const incomingKey = serializeDirectoryParams(initialParams);
+    if (incomingKey === requestedKey) {
+      // Our own commit: keep newer local edits.
+      setRequestedKey(null);
+    } else if (incomingKey !== localKey) {
+      // External navigation (incl. a Link to the same server URL).
+      setRequestedKey(null);
       setSearchTerm(initialParams.searchTerm);
       setSelectedCanton(initialParams.selectedCanton);
       setSelectedCategories(initialParams.selectedCategories);
@@ -127,14 +138,13 @@ export function useFarmDirectory(
       setSortOption(initialParams.sortOption);
       setRadiusKm(initialParams.radiusKm);
       setViewMode(initialParams.viewMode);
-      reconcilingRef.current = false;
-    });
-  }, [initialParams]);
-
-  useEffect(() => {
-    if (!isNavigating) navigationIntentRef.current = null;
-    if (!isRefreshing) refreshIntentRef.current = null;
-  }, [isNavigating, isRefreshing]);
+    } // else: equal-params refresh/commit — nothing to adopt, no busy frame
+  }
+  // The payload cannot serve the local filters: exactly the condition under which
+  // the URL effect navigates. Show loading instead of filtering the wrong rows.
+  const awaitingServer =
+    isNarrowed && needsServerNavigation(initialParams, localState);
+  const isUpdating = isNavigating || awaitingServer;
 
   const deferredSearchTerm = useDeferredValue(searchTerm);
   // Gates URL writes until the client has taken over.
@@ -185,44 +195,50 @@ export function useFarmDirectory(
     return () => window.removeEventListener("popstate", applyFromUrl);
   }, []);
 
+  // The canonical key of the last query this hook wrote itself (history write or
+  // owned navigation). Only effects read and write it.
+  const lastOwnQueryRef = useRef<string | null>(null);
+  // Next can serve a same-route navigation (e.g. a Link to "/" after typing
+  // made the URL "/?q=…") from its cached payload: `initialParams` keeps its
+  // identity and the render-phase adoption above never fires. The URL itself
+  // still changes, so adopt any query that is live and not our own write.
+  // FarmsPageShell renders inside the page's dynamic Suspense boundary, so
+  // reading search params here does not affect the prerendered shell.
+  const urlQuery = useSearchParams().toString();
+  const seenQueryRef = useRef(urlQuery);
+  useEffect(() => {
+    if (urlQuery === seenQueryRef.current) return;
+    seenQueryRef.current = urlQuery;
+    const next = parseDirectoryParams(new URLSearchParams(urlQuery));
+    const incomingKey = serializeDirectoryParams(next);
+    const liveKey = serializeDirectoryParams(
+      parseDirectoryParams(new URLSearchParams(window.location.search)),
+    );
+    // A stale echo of an earlier write, or our own write: nothing to adopt.
+    if (incomingKey !== liveKey || incomingKey === lastOwnQueryRef.current) {
+      return;
+    }
+    // Defer setState out of the effect body (repo lint: no sync setState here).
+    queueMicrotask(() => {
+      setSearchTerm(next.searchTerm);
+      setSelectedCanton(next.selectedCanton);
+      setSelectedCategories(next.selectedCategories);
+      setCategoryMatchMode(next.categoryMatchMode);
+      setSortOption(next.sortOption);
+      setRadiusKm(next.radiusKm);
+      setViewMode(next.viewMode);
+    });
+  }, [urlQuery]);
+
   // Mirror the active filters into the URL (shareable, Back-button friendly).
   // A full initial directory can keep this client-side. A server-narrowed
   // initial directory cannot: reset or switching facets may need farms that
   // are not in `initialFarms`, so navigate and let the server fetch the new
   // candidate set.
   useEffect(() => {
-    if (!hydrated || isRefreshing || isNavigating || reconcilingRef.current) {
+    if (!hydrated || isRefreshing || isNavigating) {
       return;
     }
-    const params = new URLSearchParams();
-    if (searchTerm.trim()) {
-      params.set("q", searchTerm.trim());
-    }
-    if (selectedCanton !== "all") {
-      params.set("canton", selectedCanton);
-    }
-    if (selectedCategories.length > 0) {
-      params.set("cat", selectedCategories.join(","));
-    }
-    if (selectedCategories.length > 1 && categoryMatchMode === "all") {
-      params.set("match", "all");
-    }
-    const sortForUrl =
-      sortOption === "nearest" && !originCoords ? "newest" : sortOption;
-    if (sortForUrl !== "newest") {
-      params.set("sort", sortForUrl);
-    }
-    // Only share a radius that actually does something — see passesRadius.
-    // Emitting it without an origin propagates the broken link onward.
-    if (radiusKm !== null && originCoords) {
-      params.set("radius", String(radiusKm));
-    }
-    if (viewMode !== "grid") {
-      params.set("view", viewMode);
-    }
-    const query = params.toString();
-    const href = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
-    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const nextState: DirectoryParams = {
       searchTerm,
       selectedCanton,
@@ -232,17 +248,27 @@ export function useFarmDirectory(
       radiusKm,
       viewMode,
     };
+    const params = directoryUrlParams(nextState, originCoords !== null);
+    const nextKey = serializeDirectoryParams(parseDirectoryParams(params));
+    const query = params.toString();
+    const href = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const needsNavigation =
       isNarrowed && needsServerNavigation(initialParams, nextState);
     if (href === current && !needsNavigation) {
       return;
     }
 
+    lastOwnQueryRef.current = nextKey;
     if (needsNavigation) {
-      navigationIntentRef.current = serializeDirectoryParams(
-        parseDirectoryParams(params),
-      );
-      startNavigationTransition(() => router.replace(href, { scroll: false }));
+      // Record ownership as an urgent update BEFORE the navigation; an update made
+      // inside the transition can stay pending until the payload commits (verified).
+      queueMicrotask(() => {
+        setRequestedKey(nextKey);
+        startNavigationTransition(() =>
+          router.replace(href, { scroll: false }),
+        );
+      });
     } else {
       window.history.replaceState(null, "", href);
     }
@@ -531,8 +557,10 @@ export function useFarmDirectory(
   ].filter(Boolean).length;
 
   const refreshDirectory = useCallback(() => {
-    refreshIntentRef.current = serializeDirectoryParams(
-      parseDirectoryParams(new URLSearchParams(window.location.search)),
+    setRequestedKey(
+      serializeDirectoryParams(
+        parseDirectoryParams(new URLSearchParams(window.location.search)),
+      ),
     );
     startRefreshTransition(async () => {
       try {
@@ -617,6 +645,7 @@ export function useFarmDirectory(
     locationError,
     isRefreshing,
     isNavigating,
+    isUpdating,
     originCoords,
     effectiveSort,
     // derived data

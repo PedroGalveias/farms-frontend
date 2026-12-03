@@ -172,3 +172,40 @@ export function needsServerNavigation(
     );
   return coverage(previous) !== coverage(next);
 }
+
+/** The query string the directory writes for a local state (drops inert radius/nearest without an origin). */
+export function directoryUrlParams(
+  state: DirectoryParams,
+  hasOrigin: boolean,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (state.searchTerm.trim()) {
+    params.set("q", state.searchTerm.trim());
+  }
+  if (state.selectedCanton !== "all") {
+    params.set("canton", state.selectedCanton);
+  }
+  if (state.selectedCategories.length > 0) {
+    params.set("cat", state.selectedCategories.join(","));
+  }
+  if (
+    state.selectedCategories.length > 1 &&
+    state.categoryMatchMode === "all"
+  ) {
+    params.set("match", "all");
+  }
+  const sortForUrl =
+    state.sortOption === "nearest" && !hasOrigin ? "newest" : state.sortOption;
+  if (sortForUrl !== "newest") {
+    params.set("sort", sortForUrl);
+  }
+  // Only share a radius that actually does something — see passesRadius.
+  // Emitting it without an origin propagates the broken link onward.
+  if (state.radiusKm !== null && hasOrigin) {
+    params.set("radius", String(state.radiusKm));
+  }
+  if (state.viewMode !== "grid") {
+    params.set("view", state.viewMode);
+  }
+  return params;
+}

@@ -170,6 +170,16 @@ export function formatFarmDate(value: string, locale = "en") {
   return formatter.format(new Date(value));
 }
 
+const zurichMonthFormatter = new Intl.DateTimeFormat("en", {
+  month: "numeric",
+  timeZone: "Europe/Zurich",
+});
+
+/** Zero-based month index (0 = January) of `now` in Europe/Zurich. */
+export function zurichMonthIndex(now: Date = new Date()): number {
+  return Number(zurichMonthFormatter.format(now)) - 1;
+}
+
 export function splitCoordinates(coordinates: string) {
   const [latitude = "", longitude = ""] = coordinates
     .split(",")

@@ -20,7 +20,8 @@ import {
 } from "@/lib/directory-params";
 import { toDirectoryFarm } from "@/lib/directory";
 import { facetsFromApi } from "@/lib/directory-facets";
-import type { ServiceStatus } from "@/types/farm";
+import { zurichMonthIndex } from "@/lib/farms";
+import { serviceStatusFor } from "@/lib/service-status";
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof FarmsApiError) {
@@ -123,24 +124,11 @@ async function HomeDirectory({
         ? null
         : translate(locale, "data_partial");
 
-  let serviceStatus: ServiceStatus = "online";
-
-  if (farmsResult.status === "rejected") {
-    serviceStatus = "offline";
-  } else if (loadError) {
-    serviceStatus = "degraded";
-  }
+  const serviceStatus = serviceStatusFor(farmsResult);
 
   return (
     <FarmsPageShell
-      month={
-        Number(
-          new Intl.DateTimeFormat("en", {
-            month: "numeric",
-            timeZone: "Europe/Zurich",
-          }).format(new Date()),
-        ) - 1
-      }
+      month={zurichMonthIndex()}
       initialFarms={farms}
       initialFacets={initialFacets}
       initialParams={initialParams}

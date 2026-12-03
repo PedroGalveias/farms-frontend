@@ -46,6 +46,7 @@ import {
   getQuickSearchProducts,
   getQuickSearchResults,
   isQuickSearchKey,
+  MAX_QUICK_SEARCH_KEYS,
   parseQuickSearchCoordinates,
   parseQuickSearchKeys,
   readLastQuickSearch,
@@ -273,8 +274,11 @@ export default function QuickSearchExperience({
         params.set("match", "any");
       }
     }
+    // Record the parsed form of this write: that is what the URL echo will
+    // parse back to, so keys the reader drops (e.g. raw backend groups) are
+    // not mistaken for an external change and reverted.
     lastWrittenSelectionRef.current = selectionSignature(
-      selectedProducts,
+      parseQuickSearchKeys(selectedProducts.join(",")),
       matchMode,
     );
     const query = params.toString();
@@ -393,11 +397,21 @@ export default function QuickSearchExperience({
   };
 
   const toggleProduct = (product: string) => {
+    // Cap at selection time: a key past the URL limit would be dropped by the
+    // URL echo and rewrite the selection. Removing a key always works.
+    if (
+      !selectedProducts.includes(product) &&
+      selectedProducts.length >= MAX_QUICK_SEARCH_KEYS
+    ) {
+      return;
+    }
     setResumable(null);
     setSelectedProducts((current) =>
       current.includes(product)
         ? current.filter((value) => value !== product)
-        : [...current, product],
+        : current.length >= MAX_QUICK_SEARCH_KEYS
+          ? current
+          : [...current, product],
     );
   };
 
@@ -435,6 +449,14 @@ export default function QuickSearchExperience({
   const adoptUrlSelection = useCallback(
     (rawProducts: string | null, rawMatch: string | null) => {
       if (!urlHydratedRef.current) return;
+      // A deferred router can deliver an observation the URL has already moved
+      // past (e.g. an echo of an earlier write); only adopt the live URL.
+      const live = new URLSearchParams(window.location.search);
+      if (
+        live.get("products") !== rawProducts ||
+        live.get("match") !== rawMatch
+      )
+        return;
       const keys = parseQuickSearchKeys(rawProducts);
       const nextMode: QuickSearchMatchMode =
         keys.length > 0 && rawMatch === "any" ? "any" : "all";
@@ -536,6 +558,9 @@ export default function QuickSearchExperience({
           onToggleProduct={toggleProduct}
           products={products}
           selectedProducts={selectedProducts}
+          selectionLimitReached={
+            selectedProducts.length >= MAX_QUICK_SEARCH_KEYS
+          }
           taxonomy={taxonomy}
         />
       );

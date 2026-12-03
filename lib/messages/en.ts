@@ -323,6 +323,7 @@ export const en: Dict = {
   results_loadMore: "Load more",
   results_left: "{n} left",
   empty_noneAvailable: "No farms are available yet.",
+  directory_updating: "Updating results…",
   empty_noneMatch: "No farms match the current filters.",
   empty_noneAvailableSub:
     "Farm data is unavailable at the moment. Check back soon, or add the first farm.",
@@ -472,6 +473,8 @@ export const en: Dict = {
   qs_none_any: "No farms carry these products right now.",
   qs_match_any_instead: "Match any instead",
   qs_clear_selection: "Clear selection ({n})",
+  qs_selection_limit:
+    "You can pick up to {n} products. Remove one to add another.",
   qs_sr_none: "No products selected.",
   qs_sr_matches_one: "{n} farm matches your selection.",
   qs_sr_matches_many: "{n} farms match your selection.",
@@ -511,7 +514,7 @@ export const en: Dict = {
   create_saving: "Saving farm",
   create_error: "Unable to create new farm right now.",
   create_timeout:
-    "The farms service took too long to answer. Your farm may already have been added — submitting again will not create a duplicate.",
+    "The farms service didn’t answer in time, so we can’t confirm whether your farm was saved. It may take a few minutes to appear in the directory. If you try again, submit the same details unchanged.",
   form_err_name: "Add a farm name.",
   form_err_address: "Add an address.",
   form_err_canton_required: "Choose a canton.",

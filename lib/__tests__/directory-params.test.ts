@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DIRECTORY_PARAMS,
+  directoryUrlParams,
   parseDirectoryParams,
 } from "@/lib/directory-params";
 
@@ -102,5 +103,47 @@ describe("parseDirectoryParams", () => {
     // empty) filter rather than a malformed value — silently widening it to
     // "all" would show results the URL didn't ask for.
     expect(parseDirectoryParams({ canton: "XX" }).selectedCanton).toBe("XX");
+  });
+});
+
+describe("directoryUrlParams", () => {
+  const D = DEFAULT_DIRECTORY_PARAMS;
+
+  it("drops radius and nearest without an origin and keeps them with one", () => {
+    const state = { ...D, sortOption: "nearest" as const, radiusKm: 25 };
+    expect(directoryUrlParams(state, false).toString()).toBe("");
+    expect(directoryUrlParams(state, true).toString()).toBe(
+      "sort=nearest&radius=25",
+    );
+  });
+
+  it("writes match=all only with more than one category", () => {
+    expect(
+      directoryUrlParams(
+        { ...D, selectedCategories: ["Gemüse"], categoryMatchMode: "all" },
+        false,
+      ).get("match"),
+    ).toBeNull();
+    const two = directoryUrlParams(
+      {
+        ...D,
+        selectedCategories: ["Gemüse", "Milchprodukte"],
+        categoryMatchMode: "all",
+      },
+      false,
+    );
+    expect(two.get("match")).toBe("all");
+    expect(two.get("cat")).toBe("Gemüse,Milchprodukte");
+  });
+
+  it("trims q and omits defaults", () => {
+    const params = directoryUrlParams(
+      { ...D, searchTerm: "  hof  ", selectedCanton: "BE", viewMode: "map" },
+      false,
+    );
+    expect(params.toString()).toBe("q=hof&canton=BE&view=map");
+    expect(
+      directoryUrlParams({ ...D, searchTerm: "   " }, false).has("q"),
+    ).toBe(false);
   });
 });
