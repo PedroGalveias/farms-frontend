@@ -4,8 +4,9 @@
 //   • Navigations (pages): network-first, falling back to the last cached copy
 //     of that page, then to a locale-matched offline page. This is what makes the
 //     directory you last loaded available "in the field" with no signal.
-//   • Static assets (/_next/static, fonts, images): cache-first, revalidated in
-//     the background.
+//   • Static assets: immutable /_next/static responses are served cache-only on
+//     a hit; other assets (fonts, images, non-immutable chunks) are
+//     stale-while-revalidate.
 //
 // Bump CACHE_VERSION to invalidate everything on a breaking change.
 const CACHE_VERSION = "farms-cache-v4";
@@ -84,6 +85,17 @@ function isCacheableAsset(url) {
   );
 }
 
+// Next sends `immutable` for /_next/static only in production builds; dev
+// sends no-cache and reuses URLs. Require both signals (fails safe).
+function isImmutableAsset(url, response) {
+  return (
+    url.pathname.startsWith("/_next/static/") &&
+    /(?:^|,)\s*immutable\s*(?:,|$)/i.test(
+      response.headers.get("Cache-Control") || "",
+    )
+  );
+}
+
 function localizedOfflineUrl(pathname) {
   const locale = pathname.split("/")[1];
   return ["de", "fr", "it", "rm"].includes(locale)
@@ -108,13 +120,18 @@ function isPrivateNavigation(url) {
 // Without waitUntil, a worker may be stopped before cache.put finishes — most
 // visible on a slow device as an unexpectedly empty offline cache. Never let a
 // failed best-effort cache write affect the network response.
+//
+// The clone must happen synchronously, before the page consumes the body:
+// respondWith hands the body over as soon as its promise settles, so cloning
+// after an await (e.g. after caches.open) fails and the write is silently lost.
 function cacheResponse(request, response) {
   if (!response.ok) {
     return Promise.resolve();
   }
 
+  const copy = response.clone();
   return caches.open(CACHE_VERSION).then(async (cache) => {
-    await cache.put(request, response.clone());
+    await cache.put(request, copy);
     const keys = await cache.keys();
     const removable = keys.filter(
       (key) => !OFFLINE_PATHS.has(new URL(key.url).pathname),
@@ -186,15 +203,20 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isCacheableAsset(url)) {
-    // Start revalidation immediately, even for a cache hit. Its lifetime is
-    // registered while the fetch event is still being dispatched.
-    const response = caches.match(request).then(async (cached) => {
-      if (cached) return cached;
-      const network = await fetch(request);
-      await cacheResponse(request, network);
-      return network;
-    });
-    event.waitUntil(response.then(() => undefined).catch(() => undefined));
-    event.respondWith(response);
+    // Immutable /_next/static hit: cache-only, no fetch. Any other hit:
+    // stale-while-revalidate (still served if revalidation fails). Miss: the
+    // network response is returned without waiting on Cache Storage. A failed
+    // caches.match is treated as a miss. Both lifetimes are registered while
+    // the fetch event is still being dispatched.
+    const cached = caches.match(request).catch(() => undefined);
+    const network = cached.then((hit) =>
+      hit && isImmutableAsset(url, hit) ? undefined : fetch(request),
+    );
+    event.waitUntil(
+      network
+        .then((r) => r && cacheResponse(request, r))
+        .catch(() => undefined),
+    );
+    event.respondWith(cached.then((hit) => hit || network));
   }
 });
