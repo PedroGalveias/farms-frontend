@@ -256,12 +256,13 @@ describe("AuthProvider session mutations", () => {
     const submit = screen.getByRole("button", { name: /^log in$/i });
     expect(submit).toBeDisabled();
 
-    // Force a second submit anyway; it is rate limited.
+    // Force a second submit anyway; the backend fails, so the session is
+    // uncertain and gets re-checked too.
     fireEvent.submit(submit.closest("form")!);
     await act(async () => {});
     await settle(
       () => net.to("/api/auth/login")[1],
-      json(429, { error: "slow" }),
+      json(503, { error: "down" }),
     );
     const me = net.to("/api/auth/me");
     expect(me).toHaveLength(3);
@@ -270,6 +271,26 @@ describe("AuthProvider session mutations", () => {
     await settle(() => me[1], json(200, { user: null }));
     await settle(() => me[2], json(200, { user: MEMBER }));
     expect(screen.getByTestId("state")).toHaveTextContent("heidi");
+  });
+
+  it("shows a rejected login at once, without re-checking the session", async () => {
+    const net = heldFetch();
+    renderProvider();
+    await settle(() => net.to("/api/auth/me")[0], json(200, { user: null }));
+    act(() => api!.openAuth("login"));
+
+    submitLogin();
+    await act(async () => {});
+    await settle(
+      () => net.to("/api/auth/login")[0],
+      json(401, { error: "Invalid credentials" }),
+    );
+
+    // A 4xx never touched the session: no /me round trip, form usable again.
+    expect(net.to("/api/auth/me")).toHaveLength(1);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^log in$/i })).toBeEnabled();
+    expect(screen.getByTestId("state")).toHaveTextContent("anonymous");
   });
 
   it("does not let a /me check started before logout restore the user", async () => {

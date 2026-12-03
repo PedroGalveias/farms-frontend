@@ -127,6 +127,68 @@ describe("CreateFarmDialog submission", () => {
     expect(second).toBe(first);
   });
 
+  it("treats a 409 as an unknown outcome: timeout copy, same key on retry", async () => {
+    const user = userEvent.setup();
+    const backendText = "We expected a saved response, we didn't find it";
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify({ error: backendText }), { status: 409 }),
+      );
+    renderDialog();
+    await fillValidForm(user);
+
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+    await screen.findByText(en.create_timeout, {}, { timeout: 5000 });
+    expect(screen.queryByText(backendText)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+
+    await waitFor(() => expect(createCalls(spy)).toHaveLength(2));
+    const [first, second] = sentKeys(spy);
+    expect(second).toBe(first);
+  });
+
+  it("mints a new key after a definite failure", async () => {
+    const user = userEvent.setup();
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ error: "Boom" }), { status: 500 }),
+      );
+    renderDialog();
+    await fillValidForm(user);
+
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+    await screen.findByText("Boom", {}, { timeout: 5000 });
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+
+    await waitFor(() => expect(createCalls(spy)).toHaveLength(2));
+    const [first, second] = sentKeys(spy);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).not.toBe(first);
+  });
+
+  it("reuses the key after a network error", async () => {
+    const user = userEvent.setup();
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_input, init) => {
+        if (init?.method === "POST") throw new TypeError("Failed to fetch");
+        return new Response("null", { status: 404 });
+      });
+    renderDialog();
+    await fillValidForm(user);
+
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+    await screen.findByText("Failed to fetch", {}, { timeout: 5000 });
+    await user.click(screen.getByRole("button", { name: "Create farm" }));
+
+    await waitFor(() => expect(createCalls(spy)).toHaveLength(2));
+    const [first, second] = sentKeys(spy);
+    expect(second).toBe(first);
+  });
+
   it("mints a new key when the visitor edits the farm before resubmitting", async () => {
     const user = userEvent.setup();
     const spy = vi

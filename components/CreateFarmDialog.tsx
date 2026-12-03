@@ -56,9 +56,9 @@ export default function CreateFarmDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  // One idempotency key per logical submission: an identical retry (after a
-  // timeout, say) reuses it so the backend can de-duplicate; editing the form
-  // makes it a different farm and mints a new key.
+  // One idempotency key per logical submission: an identical retry after an
+  // unknown outcome (timeout, network error, 409) reuses it so the backend can
+  // de-duplicate. Editing the form, or a definite failure, mints a new key.
   const submissionRef = useRef<{ payload: string; key?: string } | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   useFocusTrap(dialogRef, open);
@@ -217,10 +217,18 @@ export default function CreateFarmDialog({
         error?: string;
       } | null;
 
-      if (response.status === 504) {
+      // 504: the request timed out. 409: the backend already holds this key
+      // with no saved response, i.e. an earlier timed-out attempt is still
+      // being processed (or died mid-way; the placeholder then expires after
+      // ~10 minutes). Either way the outcome is unknown, so keep the key and
+      // say so rather than relaying the backend's internal 409 text.
+      if (response.status === 504 || response.status === 409) {
         throw new Error(t("create_timeout"));
       }
       if (!response.ok) {
+        // A definite failure: the backend rolled the create back, so the next
+        // attempt must not reuse this key (it could replay into a 409).
+        submissionRef.current = null;
         throw new Error(payload?.error ?? t("create_error"));
       }
 

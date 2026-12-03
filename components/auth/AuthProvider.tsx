@@ -203,9 +203,18 @@ export default function AuthProvider({
           committed: isAuthUser(body) && commit(body),
         };
       });
-      // Unreadable body, failed login (the route relays Set-Cookie on any
-      // status) or network error: re-check who we are.
-      if (!committed) await verify();
+      // Re-check who we are only when the session may have changed without us
+      // knowing: an unreadable success body, a network error/timeout, or a 5xx
+      // (the backend may fail after renewing the session). A 4xx is a rejected
+      // login that the backend answers before touching the session, so the
+      // visitor sees "wrong password" at once instead of after a /me round
+      // trip that can take seconds on a cold backend.
+      const rejected =
+        !result.ok &&
+        result.status !== null &&
+        result.status >= 400 &&
+        result.status < 500;
+      if (!committed && !rejected) await verify();
       if (result.ok && mountedRef.current) {
         router.refresh();
         closeAuth();
