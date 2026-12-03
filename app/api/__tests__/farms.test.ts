@@ -222,7 +222,7 @@ describe("GET /api/farms", () => {
     const response = await GET(new Request(`${ORIGIN}/api/farms?lang=de`));
     const body = (await response.json()) as Array<Record<string, unknown>>;
 
-    expect(mocks.getFarms).toHaveBeenCalledWith("de");
+    expect(mocks.getFarms).toHaveBeenCalledWith();
     expect(body[0]).not.toHaveProperty("products");
     expect(body[0]).toHaveProperty("categories", ["Gemüse"]);
   });
@@ -242,6 +242,6 @@ describe("GET /api/farms", () => {
         canton: "BE",
       },
     ]);
-    expect(mocks.getFarms).toHaveBeenCalledWith("fr");
+    expect(mocks.getFarms).toHaveBeenCalledWith();
   });
 });

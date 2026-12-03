@@ -1,8 +1,8 @@
 import {
   getFarmFacets,
-  getFarms,
   getFarmsSnapshot,
   type FarmsQuery,
+  type FarmsSnapshot,
 } from "@/lib/farms-service";
 import type { Locale } from "@/lib/i18n";
 import type { Farm } from "@/types/farm";
@@ -16,7 +16,21 @@ export type LandingFarms = {
   scoped: Farm[];
   /** Full directory for counts; null when facets exist. */
   all: Farm[] | null;
+  /**
+   * Whether `scoped` is known to hold every matching farm. False after a
+   * failed or partial read: an empty or short list then proves nothing, so
+   * the page must not claim "no farms" or publish the count.
+   */
+  complete: boolean;
 };
+
+const FAILED: FarmsSnapshot = { farms: [], complete: false };
+
+function readSnapshot(query?: FarmsQuery) {
+  const request =
+    query === undefined ? getFarmsSnapshot() : getFarmsSnapshot(query);
+  return request.catch(() => FAILED);
+}
 
 /**
  * Farms for a canton/product landing page in a single walk on the production
@@ -33,30 +47,31 @@ export async function loadLandingFarms(
   const facets = await getFarmFacets(locale);
 
   if (facets) {
+    const scoped = await readSnapshot(scopedQuery);
     return {
       facets,
       all: null,
-      scoped: await getFarms(locale, scopedQuery).catch(() => []),
+      scoped: scoped.farms,
+      complete: scoped.complete,
     };
   }
 
-  const full = await getFarmsSnapshot(locale).catch(() => null);
+  const full = await readSnapshot();
 
-  if (full?.complete) {
-    return { facets: null, all: full.farms, scoped: full.farms };
-  }
-
-  if (Object.keys(scopedQuery).length === 0) {
+  if (full.complete || Object.keys(scopedQuery).length === 0) {
     return {
       facets: null,
-      all: full?.farms ?? [],
-      scoped: full?.farms ?? [],
+      all: full.farms,
+      scoped: full.farms,
+      complete: full.complete,
     };
   }
 
+  const scoped = await readSnapshot(scopedQuery);
   return {
     facets: null,
-    all: full?.farms ?? [],
-    scoped: await getFarms(locale, scopedQuery).catch(() => []),
+    all: full.farms,
+    scoped: scoped.farms,
+    complete: scoped.complete,
   };
 }

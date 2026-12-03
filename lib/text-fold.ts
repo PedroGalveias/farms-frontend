@@ -5,7 +5,7 @@
 // "Gemüse" everywhere — not only in quick search.
 
 const NON_ASCII = /[^\u0000-\u007f]/;
-const COMBINING_MARKS = /[̀-ͯ]/g;
+const COMBINING_MARKS = /[\u0300-\u036f]/g;
 
 /**
  * Lower-case and strip diacritics (Zürich → zurich, Genève → geneve).

@@ -13,6 +13,7 @@ export {
 };
 
 import { KNOWN_CATEGORY_KEYS } from "@/lib/categories";
+import { foldText } from "@/lib/text-fold";
 import { getCantonName } from "@/lib/farms";
 import { PRODUCTS, productGroupOf, productSlug } from "@/lib/products";
 import { readStorageJson, writeStorageJson } from "@/lib/safe-storage";
@@ -77,12 +78,9 @@ function quickSearchKeysFrom(values: unknown[], limit: number): string[] {
 }
 
 function normalizeSearchValue(value: string) {
-  // NFD + stripping combining marks folds Swiss place-name diacritics
-  // (Zürich → zurich, Genève → geneve) so typed queries match addresses.
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  // Fold Swiss place-name diacritics (Zürich → zurich, Genève → geneve) the
+  // same way every other matcher does, so typed queries match addresses.
+  return foldText(value)
     .replace(/[^a-z0-9]+/g, " ")
     .replace(/\beggs\b/g, "egg")
     .replace(/\bfruits\b/g, "fruit")

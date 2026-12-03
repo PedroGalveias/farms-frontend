@@ -13,7 +13,6 @@ import {
   isLocale,
   translate,
   localeAlternates,
-  type Locale,
 } from "@/lib/i18n";
 import { getCantonName, getCantonsInRegion, getRegionKeys } from "@/lib/farms";
 import type { Farm } from "@/types/farm";
@@ -22,9 +21,9 @@ export function generateStaticParams() {
   return getRegionKeys().map((key) => ({ key }));
 }
 
-async function safeGetFarms(locale: Locale): Promise<Farm[]> {
+async function safeGetFarms(): Promise<Farm[]> {
   try {
-    return await getFarms(locale);
+    return await getFarms();
   } catch {
     return [];
   }
@@ -86,7 +85,7 @@ async function RegionContent({
   const apiFacets = await getFarmFacets(locale);
   const cantonCounts = apiFacets
     ? facetsFromApi(apiFacets).cantonCounts
-    : getCantonCounts(await safeGetFarms(locale));
+    : getCantonCounts(await safeGetFarms());
   const region = translate(locale, key);
 
   const cantons = getCantonsInRegion(key)

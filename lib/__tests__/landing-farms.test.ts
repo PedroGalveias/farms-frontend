@@ -1,16 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getFarmFacets,
-  getFarms,
   getFarmsSnapshot,
   type FarmsQuery,
+  type FarmsSnapshot,
 } from "@/lib/farms-service";
 import { loadLandingFarms } from "@/lib/landing-farms";
 import type { Farm } from "@/types/farm";
 
 vi.mock("@/lib/farms-service", () => ({
   getFarmFacets: vi.fn(),
-  getFarms: vi.fn(),
   getFarmsSnapshot: vi.fn(),
 }));
 
@@ -23,8 +22,22 @@ const farmA = { id: "a", name: "A", canton: "BE" } as Farm;
 const farmB = { id: "b", name: "B", canton: "ZH" } as Farm;
 
 const facetsMock = vi.mocked(getFarmFacets);
-const farmsMock = vi.mocked(getFarms);
 const snapshotMock = vi.mocked(getFarmsSnapshot);
+
+type Outcome = FarmsSnapshot | Error;
+
+/** The full walk is called with no arguments, a scoped read with a query. */
+function serve({ full, scoped }: { full?: Outcome; scoped?: Outcome }) {
+  snapshotMock.mockImplementation(async (...args: unknown[]) => {
+    const outcome = args.length === 0 ? full : scoped;
+    if (outcome === undefined) throw new Error("unexpected request");
+    if (outcome instanceof Error) throw outcome;
+    return outcome;
+  });
+}
+
+const fullCalls = () => snapshotMock.mock.calls.filter((c) => c.length === 0);
+const scopedCalls = () => snapshotMock.mock.calls.filter((c) => c.length === 1);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -32,93 +45,112 @@ beforeEach(() => {
 
 describe("loadLandingFarms", () => {
   it("fetches only the scoped list when facets are present", async () => {
-    const scoped = [farmA];
+    const scoped = { farms: [farmA], complete: true };
     facetsMock.mockResolvedValue(facets);
-    farmsMock.mockResolvedValue(scoped);
+    serve({ scoped });
 
     const result = await loadLandingFarms(locale, scopedQuery);
 
-    expect(farmsMock).toHaveBeenCalledTimes(1);
-    expect(farmsMock).toHaveBeenCalledWith(locale, scopedQuery);
-    expect(snapshotMock).not.toHaveBeenCalled();
-    expect(result.all).toBeNull();
-    expect(result.facets).toBe(facets);
-    expect(result.scoped).toBe(scoped);
+    expect(scopedCalls()).toEqual([[scopedQuery]]);
+    expect(fullCalls()).toHaveLength(0);
+    expect(result).toEqual({
+      facets,
+      all: null,
+      scoped: scoped.farms,
+      complete: true,
+    });
+  });
+
+  it("marks a partial scoped read under facets as incomplete", async () => {
+    facetsMock.mockResolvedValue(facets);
+    serve({ scoped: { farms: [farmA], complete: false } });
+
+    expect((await loadLandingFarms(locale, scopedQuery)).complete).toBe(false);
   });
 
   it("serves counts and cards from one complete snapshot without facets", async () => {
     const full = { farms: [farmA, farmB], complete: true };
     facetsMock.mockResolvedValue(null);
-    snapshotMock.mockResolvedValue(full);
+    serve({ full });
 
     const result = await loadLandingFarms(locale, scopedQuery);
 
-    expect(snapshotMock).toHaveBeenCalledTimes(1);
-    expect(snapshotMock).toHaveBeenCalledWith(locale);
-    expect(snapshotMock.mock.calls[0]).toHaveLength(1);
-    expect(farmsMock).not.toHaveBeenCalled();
+    expect(fullCalls()).toEqual([[]]);
+    expect(scopedCalls()).toHaveLength(0);
     expect(result.facets).toBeNull();
     expect(result.scoped).toBe(full.farms);
     expect(result.all).toBe(full.farms);
+    expect(result.complete).toBe(true);
   });
 
   it("narrows separately when the snapshot is partial", async () => {
     const partial = { farms: [farmB], complete: false };
-    const narrowed = [farmA];
+    const narrowed = { farms: [farmA], complete: true };
     facetsMock.mockResolvedValue(null);
-    snapshotMock.mockResolvedValue(partial);
-    farmsMock.mockResolvedValue(narrowed);
+    serve({ full: partial, scoped: narrowed });
 
     const result = await loadLandingFarms(locale, scopedQuery);
 
-    expect(snapshotMock).toHaveBeenCalledTimes(1);
-    expect(snapshotMock).toHaveBeenCalledWith(locale);
-    expect(farmsMock).toHaveBeenCalledTimes(1);
-    expect(farmsMock).toHaveBeenCalledWith(locale, scopedQuery);
-    expect(snapshotMock.mock.invocationCallOrder[0]).toBeLessThan(
-      farmsMock.mock.invocationCallOrder[0],
-    );
+    expect(fullCalls()).toHaveLength(1);
+    expect(scopedCalls()).toEqual([[scopedQuery]]);
+    // The full walk runs first; the narrowed read only after it is partial.
+    expect(snapshotMock.mock.calls[0]).toHaveLength(0);
     expect(result.all).toBe(partial.farms);
-    expect(result.scoped).toBe(narrowed);
+    expect(result.scoped).toBe(narrowed.farms);
+    expect(result.complete).toBe(true);
   });
 
   it("falls back to the scoped list when the snapshot rejects", async () => {
-    const narrowed = [farmA];
+    const narrowed = { farms: [farmA], complete: true };
     facetsMock.mockResolvedValue(null);
-    snapshotMock.mockRejectedValue(new Error("walk failed"));
-    farmsMock.mockResolvedValue(narrowed);
+    serve({ full: new Error("walk failed"), scoped: narrowed });
 
     const result = await loadLandingFarms(locale, scopedQuery);
 
-    expect(farmsMock).toHaveBeenCalledTimes(1);
-    expect(farmsMock).toHaveBeenCalledWith(locale, scopedQuery);
+    expect(scopedCalls()).toEqual([[scopedQuery]]);
     expect(result.all).toEqual([]);
-    expect(result.scoped).toBe(narrowed);
+    expect(result.scoped).toBe(narrowed.farms);
+    expect(result.complete).toBe(true);
   });
 
-  it("resolves empty lists when both farm requests reject", async () => {
+  it("resolves empty, incomplete lists when both farm requests reject", async () => {
     facetsMock.mockResolvedValue(null);
-    snapshotMock.mockRejectedValue(new Error("walk failed"));
-    farmsMock.mockRejectedValue(new Error("narrowed failed"));
+    serve({
+      full: new Error("walk failed"),
+      scoped: new Error("narrowed failed"),
+    });
 
     await expect(loadLandingFarms(locale, scopedQuery)).resolves.toEqual({
       facets: null,
       scoped: [],
       all: [],
+      complete: false,
+    });
+  });
+
+  it("reports a failed scoped read under facets as incomplete, not empty", async () => {
+    facetsMock.mockResolvedValue(facets);
+    serve({ scoped: new Error("down") });
+
+    await expect(loadLandingFarms(locale, scopedQuery)).resolves.toEqual({
+      facets,
+      all: null,
+      scoped: [],
+      complete: false,
     });
   });
 
   it("does not issue a second request for an unscoped partial snapshot", async () => {
     const partial = { farms: [farmA, farmB], complete: false };
     facetsMock.mockResolvedValue(null);
-    snapshotMock.mockResolvedValue(partial);
+    serve({ full: partial });
 
     const result = await loadLandingFarms(locale, {});
 
     expect(snapshotMock).toHaveBeenCalledTimes(1);
-    expect(farmsMock).not.toHaveBeenCalled();
     expect(result.scoped).toBe(result.all);
     expect(result.all).toBe(partial.farms);
+    expect(result.complete).toBe(false);
   });
 
   it("waits for facets before requesting any farms", async () => {
@@ -128,8 +160,10 @@ describe("loadLandingFarms", () => {
         resolveFacets = resolve;
       }),
     );
-    snapshotMock.mockResolvedValue({ farms: [farmB], complete: false });
-    farmsMock.mockResolvedValue([farmA]);
+    serve({
+      full: { farms: [farmB], complete: false },
+      scoped: { farms: [farmA], complete: true },
+    });
 
     const pending = loadLandingFarms(locale, scopedQuery);
     await Promise.resolve();
@@ -137,12 +171,11 @@ describe("loadLandingFarms", () => {
 
     expect(facetsMock).toHaveBeenCalledWith(locale);
     expect(snapshotMock).not.toHaveBeenCalled();
-    expect(farmsMock).not.toHaveBeenCalled();
 
     resolveFacets(null);
     await pending;
 
-    expect(snapshotMock).toHaveBeenCalledTimes(1);
-    expect(farmsMock).toHaveBeenCalledTimes(1);
+    expect(fullCalls()).toHaveLength(1);
+    expect(scopedCalls()).toHaveLength(1);
   });
 });
