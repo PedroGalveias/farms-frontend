@@ -1,18 +1,17 @@
 "use client";
 
 import {
+  Suspense,
   useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import dynamic from "next/dynamic";
 import { AlertTriangle } from "lucide-react";
-import CreateFarmDialog from "@/components/CreateFarmDialog";
 import DirectoryToolbar from "@/components/DirectoryToolbar";
 import SiteFooter from "@/components/SiteFooter";
-import FarmDetailSheet from "@/components/quick-search/FarmDetailSheet";
-import FarmQuickActions from "@/components/FarmQuickActions";
 import PullToRefresh from "@/components/motion/PullToRefresh";
 import BentoOverview from "@/components/home/BentoOverview";
 import CantonRail from "@/components/home/CantonRail";
@@ -57,6 +56,20 @@ interface FarmsPageShellProps {
 }
 
 const DESKTOP_QUERY = "(min-width: 1280px)";
+// Overlays that start closed load on first open rather than with the page:
+// together they were a large share of the home route's own JavaScript.
+const CreateFarmDialog = dynamic(
+  () => import("@/components/CreateFarmDialog"),
+  { ssr: false },
+);
+const loadFarmDetailSheet = () =>
+  import("@/components/quick-search/FarmDetailSheet");
+const FarmDetailSheet = dynamic(loadFarmDetailSheet, { ssr: false });
+const FarmQuickActions = dynamic(
+  () => import("@/components/FarmQuickActions"),
+  { ssr: false },
+);
+
 function subscribeToDesktopQuery(callback: () => void) {
   const query = window.matchMedia(DESKTOP_QUERY);
   query.addEventListener("change", callback);
@@ -83,6 +96,25 @@ export default function FarmsPageShell({
   );
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  // Mounted from the first open on, so closing keeps its typed values and the
+  // idempotency key of an unconfirmed submission (as it did when eager).
+  const [createDialogMounted, setCreateDialogMounted] = useState(false);
+  if (isCreateDialogOpen && !createDialogMounted) {
+    setCreateDialogMounted(true);
+  }
+
+  // The detail sheet opens inside a View Transition that morphs the card into
+  // it; a chunk still loading at that moment would leave nothing to morph to.
+  // Fetch it once the page is idle so the first open is as instant as before.
+  useEffect(() => {
+    const preload = () => void loadFarmDetailSheet().catch(() => undefined);
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preload, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(preload, 2000);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [activeFarm, setActiveFarm] = useState<Farm | null>(null);
   // Read by openFarm so opening/closing a farm keeps its identity stable and
   // the memoized DirectoryResults does not re-render.
@@ -306,28 +338,38 @@ export default function FarmsPageShell({
 
         <SiteFooter />
 
-        <CreateFarmDialog
-          onClose={() => setIsCreateDialogOpen(false)}
-          onSuccess={handleFarmCreated}
-          open={isCreateDialogOpen}
-        />
+        {/* One boundary per overlay: a chunk loading for one must never
+            hide another that is already open. */}
+        <Suspense fallback={null}>
+          {createDialogMounted ? (
+            <CreateFarmDialog
+              onClose={() => setIsCreateDialogOpen(false)}
+              onSuccess={handleFarmCreated}
+              open={isCreateDialogOpen}
+            />
+          ) : null}
+        </Suspense>
 
-        {activeFarm ? (
-          <FarmDetailSheet
-            farm={activeFarm}
-            onClose={() => setActiveFarm(null)}
-            selectedProducts={[]}
-            variant={isDesktop ? "dock" : "modal"}
-          />
-        ) : null}
+        <Suspense fallback={null}>
+          {activeFarm ? (
+            <FarmDetailSheet
+              farm={activeFarm}
+              onClose={() => setActiveFarm(null)}
+              selectedProducts={[]}
+              variant={isDesktop ? "dock" : "modal"}
+            />
+          ) : null}
+        </Suspense>
 
-        {quickActionsFarm ? (
-          <FarmQuickActions
-            farm={quickActionsFarm}
-            onClose={() => setQuickActionsFarm(null)}
-            onOpenDetails={(farm) => openFarm(farm)}
-          />
-        ) : null}
+        <Suspense fallback={null}>
+          {quickActionsFarm ? (
+            <FarmQuickActions
+              farm={quickActionsFarm}
+              onClose={() => setQuickActionsFarm(null)}
+              onOpenDetails={(farm) => openFarm(farm)}
+            />
+          ) : null}
+        </Suspense>
       </div>
     </PullToRefresh>
   );

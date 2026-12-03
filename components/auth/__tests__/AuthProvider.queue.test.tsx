@@ -60,6 +60,8 @@ it("a login queued behind a slow logout gets its own full timeout budget", async
     done = api.logout();
   });
   act(() => api.openAuth("login"));
+  // The modal is loaded on first open.
+  await screen.findByLabelText(/email/i);
   fireEvent.change(document.querySelector('input[type="email"]')!, {
     target: { value: "a@b.ch" },
   });
