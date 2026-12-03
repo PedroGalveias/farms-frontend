@@ -28,7 +28,7 @@ export default async function QuickSearchPage({
   const { lang } = await params;
   const locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
   const [farmsResult, taxonomyResult] = await Promise.allSettled([
-    getFarmsSnapshot(locale),
+    getFarmsSnapshot(),
     getFarmTaxonomy(locale),
   ]);
 

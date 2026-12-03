@@ -742,11 +742,11 @@ describe("getFarmById", () => {
   });
 });
 
-it("shares list requests across locales while detail and taxonomy stay localized", async () => {
+it("walks the list in the default locale for every locale", async () => {
   // The current list contract carries canonical fields, independent of lang.
   // Restore locale-keyed lists if that backend contract starts translating rows.
   const spy = mockFetchSequence(jsonResponse([]));
-  await getFarms("de");
+  await getFarms();
   expect(new URL(String(spy.mock.calls[0][0])).searchParams.get("lang")).toBe(
     "en",
   );

@@ -11,14 +11,13 @@ import {
   isLocale,
   translate,
   localeAlternates,
-  type Locale,
 } from "@/lib/i18n";
 import { SWISS_REGIONS, getCantonName, getCantonsInRegion } from "@/lib/farms";
 import type { Farm } from "@/types/farm";
 
-async function safeGetFarms(locale: Locale): Promise<Farm[]> {
+async function safeGetFarms(): Promise<Farm[]> {
   try {
-    return await getFarms(locale);
+    return await getFarms();
   } catch {
     return [];
   }
@@ -72,7 +71,7 @@ async function CantonHubContent({
   const apiFacets = await getFarmFacets(locale);
   const counts = apiFacets
     ? new Map(Object.entries(facetsFromApi(apiFacets).cantonCounts))
-    : countByCanton(await safeGetFarms(locale));
+    : countByCanton(await safeGetFarms());
 
   // Every region → its cantons that have at least one farm, with counts.
   const groups: CantonGroup[] = SWISS_REGIONS.map((region) => ({

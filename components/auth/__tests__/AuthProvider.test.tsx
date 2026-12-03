@@ -199,8 +199,9 @@ async function settle(
   });
 }
 
-function submitLogin() {
-  fireEvent.change(screen.getByLabelText(/email/i), {
+// The modal is loaded on first open, so wait for its form to appear.
+async function submitLogin() {
+  fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "greta@example.com" },
   });
   fireEvent.change(screen.getByLabelText(/^password$/i), {
@@ -221,7 +222,7 @@ describe("AuthProvider session mutations", () => {
       loggedOut = api!.logout();
     });
     act(() => api!.openAuth("login"));
-    submitLogin();
+    await submitLogin();
     await act(async () => {});
     expect(net.to("/api/auth/login")).toHaveLength(0);
 
@@ -245,7 +246,7 @@ describe("AuthProvider session mutations", () => {
     await settle(() => net.to("/api/auth/me")[0], json(200, { user: null }));
     act(() => api!.openAuth("login"));
 
-    submitLogin();
+    await submitLogin();
     // Login 1 succeeds, but its body is unreadable: the provider falls back
     // to /me, which stays held — the form must stay busy meanwhile.
     await settle(
@@ -279,7 +280,7 @@ describe("AuthProvider session mutations", () => {
     await settle(() => net.to("/api/auth/me")[0], json(200, { user: null }));
     act(() => api!.openAuth("login"));
 
-    submitLogin();
+    await submitLogin();
     await act(async () => {});
     await settle(
       () => net.to("/api/auth/login")[0],
@@ -361,7 +362,7 @@ describe("AuthProvider session mutations", () => {
     renderProvider();
     await settle(() => net.to("/api/auth/me")[1], json(200, { user: null }));
     act(() => api!.openAuth("login"));
-    submitLogin();
+    await submitLogin();
     await act(async () => {});
     expect(net.to("/api/auth/login")).toHaveLength(0);
 

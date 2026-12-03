@@ -105,9 +105,7 @@ async function HomeDirectory({
   const query = initialFacets ? toFarmsQuery(initialParams) : {};
   const isNarrowed = narrowsTheDirectory(query);
 
-  const [farmsResult] = await Promise.allSettled([
-    getFarmsSnapshot(locale, query),
-  ]);
+  const [farmsResult] = await Promise.allSettled([getFarmsSnapshot(query)]);
 
   // Only what the list renders crosses to the browser. The full farms —
   // products included — stay on the server for anything that needs them.

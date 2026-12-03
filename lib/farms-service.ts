@@ -321,41 +321,41 @@ function asFailure(error: unknown): { message: string; status: number } {
   };
 }
 
-export async function getFarms(
-  locale: Locale = DEFAULT_LOCALE,
-  query: FarmsQuery = {},
-): Promise<Farm[]> {
-  return (await getFarmsSnapshot(locale, query)).farms;
+/**
+ * The farm list. It takes no locale: list rows are language-independent and
+ * every locale shares one cached walk (see `cachedFarms`).
+ */
+export async function getFarms(query: FarmsQuery = {}): Promise<Farm[]> {
+  return (await getFarmsSnapshot(query)).farms;
 }
 
 export async function getFarmsSnapshot(
-  locale: Locale = DEFAULT_LOCALE,
   query: FarmsQuery = {},
 ): Promise<FarmsSnapshot> {
-  // List responses are locale-independent; taxonomy and detail caches retain locale.
-  void locale;
-  const result = await cachedFarms(
-    DEFAULT_LOCALE,
-    canonicalizeFarmsQuery(query),
-  );
+  const result = await cachedFarms(canonicalizeFarmsQuery(query));
   if ("failure" in result) {
     throw new FarmsApiError(result.failure.message, result.failure.status);
   }
   return result.value;
 }
 
+/**
+ * The farm list is cached once for every locale. The backend's list payload
+ * is language-independent (product labels come from /taxonomy; `lang` only
+ * changes the echoed top-level field, which is not read), so the walk always
+ * asks in the default locale and five locales share one entry and one walk.
+ */
 async function cachedFarms(
-  locale: Locale,
   query: FarmsQuery,
 ): Promise<FarmsResult<FarmsSnapshot>> {
   "use cache";
-  // `locale` and `query` are arguments, so they become part of the cache key
-  // automatically — each filter combination gets its own entry rather than one
-  // of them poisoning the others.
+  // `query` is an argument, so it is part of the cache key automatically —
+  // each filter combination gets its own entry rather than one of them
+  // poisoning the others.
   cacheTag(FARMS_CACHE_TAG);
 
   try {
-    return { value: await walkDirectory(locale, query) };
+    return { value: await walkDirectory(DEFAULT_LOCALE, query) };
   } catch (error) {
     // A failure is short-lived by definition; do not serve it for the full
     // lifetime the way a good answer gets.

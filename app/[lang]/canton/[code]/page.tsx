@@ -86,6 +86,7 @@ async function CantonContent({
     facets: apiFacets,
     scoped: cantonFarms,
     all,
+    complete,
   } = await loadLandingFarms(locale, { canton: upper, sort: "name" });
   const fallbackFarms = all ?? [];
 
@@ -136,9 +137,11 @@ async function CantonContent({
         { "@type": "ListItem", position: 3, name },
       ],
     },
+    // An incomplete read must not publish a farm count (a backend outage
+    // would otherwise tell search engines this canton has no farms).
     mainEntity: {
       "@type": "ItemList",
-      numberOfItems: farms.length,
+      ...(complete ? { numberOfItems: farms.length } : {}),
       itemListElement: farms.slice(0, 50).map((farm, index) => ({
         "@type": "ListItem",
         position: index + 1,
@@ -163,6 +166,7 @@ async function CantonContent({
         siblings={siblings}
         topCategories={topCategories}
         totalCount={farms.length}
+        complete={complete}
       />
     </>
   );

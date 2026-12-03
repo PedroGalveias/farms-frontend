@@ -84,6 +84,7 @@ async function ProductContent({
     facets: apiFacets,
     scoped: categoryFarms,
     all,
+    complete,
   } = await loadLandingFarms(locale, query);
   const fallbackFarms = all ?? [];
   const farms = categoryFarms
@@ -145,9 +146,11 @@ async function ProductContent({
         { "@type": "ListItem", position: 3, name: label },
       ],
     },
+    // An incomplete read must not publish a farm count (a backend outage
+    // would otherwise tell search engines nobody sells this product).
     mainEntity: {
       "@type": "ItemList",
-      numberOfItems: farms.length,
+      ...(complete ? { numberOfItems: farms.length } : {}),
       itemListElement: farms.slice(0, 50).map((farm, index) => ({
         "@type": "ListItem",
         position: index + 1,
@@ -170,6 +173,7 @@ async function ProductContent({
         siblings={siblings}
         topCantons={topCantons}
         totalCount={farms.length}
+        complete={complete}
       />
     </>
   );

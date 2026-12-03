@@ -17,7 +17,7 @@ function farm(id: string, name: string): Farm {
   };
 }
 
-function renderView() {
+function renderView(overrides: Partial<Parameters<typeof CantonView>[0]> = {}) {
   return render(
     <LanguageProvider>
       <CantonView
@@ -30,6 +30,7 @@ function renderView() {
         totalCount={60}
         topCategories={["Milchprodukte"]}
         siblings={[]}
+        {...overrides}
       />
     </LanguageProvider>,
   );
@@ -49,5 +50,13 @@ describe("CantonView", () => {
     for (const href of directoryLinks) {
       expect(href).toMatch(/canton=BE(&|$)/);
     }
+  });
+
+  it("does not claim zero farms when the read was incomplete", () => {
+    renderView({ farms: [], totalCount: 0, complete: false });
+    expect(screen.queryByText(/no farms listed/i)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText(/some farms could not be loaded/i).length,
+    ).toBeGreaterThan(0);
   });
 });

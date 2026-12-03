@@ -91,4 +91,12 @@ describe("ProductView", () => {
       screen.getByRole("link", { name: /browse the full directory/i }),
     ).toBeInTheDocument();
   });
+
+  it("does not claim zero farms when the read was incomplete", () => {
+    renderView({ farms: [], totalCount: 0, complete: false });
+    expect(screen.queryByText(/no farms/i)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText(/some farms could not be loaded/i).length,
+    ).toBeGreaterThan(0);
+  });
 });

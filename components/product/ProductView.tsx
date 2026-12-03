@@ -23,6 +23,11 @@ interface ProductViewProps {
   /** [canton code, count] pairs where the product is most available. */
   topCantons: [string, number][];
   siblings: ProductSibling[];
+  /**
+   * False when the farm read failed or was partial: the count then proves
+   * nothing, so the view says the list may be incomplete instead of "none".
+   */
+  complete?: boolean;
 }
 
 /**
@@ -37,6 +42,7 @@ export default function ProductView({
   totalCount,
   topCantons,
   siblings,
+  complete = true,
   locale,
 }: ProductViewProps & { locale: Locale }) {
   const t = (key: string, vars?: Record<string, string | number>) =>
@@ -70,7 +76,9 @@ export default function ProductView({
           {t("product_title", { product: label })}
         </h1>
         <p className="mt-3 text-lg leading-7 text-ink/60">
-          {t(summaryKey, { n: totalCount, product: label })}
+          {complete
+            ? t(summaryKey, { n: totalCount, product: label })
+            : t("data_partial")}
         </p>
 
         <div className="mt-7 flex flex-wrap gap-3">
@@ -134,7 +142,9 @@ export default function ProductView({
       ) : (
         <section className="glass mt-10 rounded-panel p-10 text-center">
           <p className="text-base leading-7 text-ink/60">
-            {t("product_summary_zero", { product: label })}
+            {complete
+              ? t("product_summary_zero", { product: label })
+              : t("data_partial")}
           </p>
           <Link
             className="mt-6 inline-flex items-center gap-2 rounded-chip bg-ink px-6 py-3.5 text-sm font-bold text-cloud transition hover:-translate-y-0.5 active:scale-[0.98]"

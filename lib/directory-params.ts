@@ -141,20 +141,13 @@ export function narrowsTheDirectory(query: FarmsQuery): boolean {
   );
 }
 
-/** Canonical URL state, shared by navigation and commit reconciliation. */
+/**
+ * Canonical URL state, shared by navigation and commit reconciliation: the
+ * query `directoryUrlParams` writes when every value is live (radius and
+ * "nearest" kept, as a server-parsed state carries them).
+ */
 export function serializeDirectoryParams(state: DirectoryParams): string {
-  const params = new URLSearchParams();
-  if (state.searchTerm.trim()) params.set("q", state.searchTerm.trim());
-  if (state.selectedCanton !== "all")
-    params.set("canton", state.selectedCanton);
-  if (state.selectedCategories.length)
-    params.set("cat", state.selectedCategories.join(","));
-  if (state.selectedCategories.length > 1 && state.categoryMatchMode === "all")
-    params.set("match", "all");
-  if (state.sortOption !== "newest") params.set("sort", state.sortOption);
-  if (state.radiusKm !== null) params.set("radius", String(state.radiusKm));
-  if (state.viewMode !== "grid") params.set("view", state.viewMode);
-  return params.toString();
+  return directoryUrlParams(state, true).toString();
 }
 
 /** Only candidate-set changes need new server data; ordering/search stay local. */

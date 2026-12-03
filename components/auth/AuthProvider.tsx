@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -9,12 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { isAuthUser, type AuthUser } from "@/lib/auth";
-import AuthModal, {
-  type AuthMode,
-  type LoginResult,
-} from "@/components/auth/AuthModal";
+import type { AuthMode, LoginResult } from "@/components/auth/AuthModal";
 import { runSessionMutation } from "@/lib/session-mutations";
 
 interface AuthContextValue {
@@ -29,6 +28,13 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+// The login/register modal (forms, validation, the letter illustration) sits
+// in the layout, so a static import put it in the JavaScript of every route.
+// It only renders while open, so load it on first open instead.
+const AuthModal = dynamic(() => import("@/components/auth/AuthModal"), {
+  ssr: false,
+});
 
 /** How long to wait before re-checking a session the backend couldn't answer. */
 export const SESSION_RETRY_DELAY_MS = 4000;
@@ -249,13 +255,17 @@ export default function AuthProvider({
   return (
     <AuthContext.Provider value={value}>
       {children}
-      <AuthModal
-        mode={mode}
-        noticeKey={noticeKey}
-        onClose={closeAuth}
-        onSwitch={(next) => setMode(next)}
-        onLogin={login}
-      />
+      <Suspense fallback={null}>
+        {mode !== null ? (
+          <AuthModal
+            mode={mode}
+            noticeKey={noticeKey}
+            onClose={closeAuth}
+            onSwitch={(next) => setMode(next)}
+            onLogin={login}
+          />
+        ) : null}
+      </Suspense>
     </AuthContext.Provider>
   );
 }

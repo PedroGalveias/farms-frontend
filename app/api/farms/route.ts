@@ -11,7 +11,6 @@ import { KNOWN_CATEGORY_KEYS, categorySlug } from "@/lib/categories";
 import { parseQuickSearchCoordinates } from "@/lib/coordinates";
 import { toCommandFarm, toDirectoryFarm } from "@/lib/directory";
 import { toCreateFarmInput, validateFarmForm } from "@/lib/farm-form";
-import { DEFAULT_LOCALE, isLocale } from "@/lib/i18n";
 import { PRODUCTS, productSlug } from "@/lib/products";
 import type { CreateFarmInput } from "@/types/farm";
 
@@ -94,11 +93,9 @@ export async function GET(request: Request) {
   const searchParams = new URL(request.url).searchParams;
   const idsParam = searchParams.get("ids");
   const view = searchParams.get("view");
-  const requestedLocale = searchParams.get("lang") ?? "";
-  const locale = isLocale(requestedLocale) ? requestedLocale : DEFAULT_LOCALE;
 
   try {
-    const farms = await getFarms(locale);
+    const farms = await getFarms();
 
     if (idsParam === null) {
       return NextResponse.json(

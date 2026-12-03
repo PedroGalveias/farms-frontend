@@ -9,15 +9,14 @@ import {
   isLocale,
   translate,
   localeAlternates,
-  type Locale,
 } from "@/lib/i18n";
 import { getFarmGroups } from "@/lib/farms";
 import { categoryForSlug, getProductSlugs } from "@/lib/product-pages";
 import type { Farm } from "@/types/farm";
 
-async function safeGetFarms(locale: Locale): Promise<Farm[]> {
+async function safeGetFarms(): Promise<Farm[]> {
   try {
-    return await getFarms(locale);
+    return await getFarms();
   } catch {
     return [];
   }
@@ -69,7 +68,7 @@ async function ProductHubContent({
       counts.set(category, count);
     }
   } else {
-    for (const farm of await safeGetFarms(locale)) {
+    for (const farm of await safeGetFarms()) {
       for (const group of getFarmGroups(farm)) {
         counts.set(group, (counts.get(group) ?? 0) + 1);
       }
