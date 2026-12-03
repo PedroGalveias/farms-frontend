@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CantonView, { type CantonSibling } from "@/components/canton/CantonView";
 import RouteDataSkeleton from "@/components/RouteDataSkeleton";
-import { getFarmFacets, getFarms, type FarmsQuery } from "@/lib/farms-service";
+import { loadLandingFarms } from "@/lib/landing-farms";
 import { facetsFromApi } from "@/lib/directory-facets";
 import { getCantonCounts } from "@/lib/directory";
 import {
@@ -11,7 +11,6 @@ import {
   isLocale,
   translate,
   localeAlternates,
-  type Locale,
 } from "@/lib/i18n";
 import {
   SWISS_CANTONS,
@@ -23,23 +22,11 @@ import {
 } from "@/lib/farms";
 import { serializeJsonLd } from "@/lib/share";
 import { getSiteUrl } from "@/lib/site";
-import type { Farm } from "@/types/farm";
 
 // Pre-render every canton at build time; the list changes rarely.
 
 export function generateStaticParams() {
   return SWISS_CANTONS.map((canton) => ({ code: canton.code.toLowerCase() }));
-}
-
-async function safeGetFarms(
-  locale: Locale,
-  query: FarmsQuery = {},
-): Promise<Farm[]> {
-  try {
-    return await getFarms(locale, query);
-  } catch {
-    return [];
-  }
 }
 
 export async function generateMetadata({
@@ -95,12 +82,12 @@ async function CantonContent({
   const upper = code.toUpperCase();
   const name = getCantonName(upper);
   const regionKey = getRegionKeyForCanton(upper);
-  const facetsPromise = getFarmFacets(locale);
-  const [apiFacets, cantonFarms] = await Promise.all([
-    facetsPromise,
-    safeGetFarms(locale, { canton: upper, sort: "name" }),
-  ]);
-  const fallbackFarms = apiFacets ? [] : await safeGetFarms(locale);
+  const {
+    facets: apiFacets,
+    scoped: cantonFarms,
+    all,
+  } = await loadLandingFarms(locale, { canton: upper, sort: "name" });
+  const fallbackFarms = all ?? [];
 
   const farms = cantonFarms
     .filter((farm) => farm.canton.toUpperCase() === upper)

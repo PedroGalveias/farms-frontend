@@ -50,22 +50,6 @@ const TOTAL_BUDGET_MS = 25_000;
 // request, which 8s reliably lost — every visitor arriving at a cold backend
 // got an empty directory. Only page 0 gets this budget; the rest are hot.
 const COLD_START_TIMEOUT_MS = 20_000;
-const HEALTH_TIMEOUT_MS = 4000;
-
-export async function getFarmsHealth() {
-  try {
-    // Health must be fresh and snappy, so the status banner reflects a
-    // slow/unreachable backend quickly rather than stalling.
-    const response = await fetch(`${getFarmsApiBaseUrl()}/health_check`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
-    });
-
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
 
 /** Cache tag for the farm list — bust it with revalidateTag(FARMS_CACHE_TAG). */
 export const FARMS_CACHE_TAG = "farms";
@@ -786,14 +770,25 @@ async function fetchFarmById(
 /**
  * Create a farm. Uses the cold-start budget: a free-tier backend waking up can
  * take well over the normal request timeout, and aborting early does not stop
- * the backend from creating the farm — it only hides the outcome. A timeout is
- * reported as 504 so the caller can say "may have been added" and retry with
- * the same idempotency key instead of creating a duplicate.
+ * the backend from creating the farm — it only hides the outcome. A timeout,
+ * whether it hits before the response or while reading its body, is reported
+ * as 504, which means "outcome unknown": the farm may or may not have been
+ * created. Retrying with the same idempotency key is intended to be
+ * de-duplicated by the backend, but this repo cannot guarantee that.
  */
 export async function createFarm(payload: CreateFarmPayload, cookie?: string) {
-  let response: Response;
+  const signal = AbortSignal.timeout(COLD_START_TIMEOUT_MS);
+  // Duck-typed on `name`: a DOMException from another realm (jsdom in tests)
+  // is not `instanceof Error` here.
+  const isTimeout = (error: unknown) =>
+    (typeof error === "object" &&
+      error !== null &&
+      (error as { name?: unknown }).name === "TimeoutError") ||
+    (signal.aborted &&
+      (signal.reason as { name?: string } | undefined)?.name ===
+        "TimeoutError");
   try {
-    response = await fetch(`${getFarmsApiBaseUrl()}/farms`, {
+    const response = await fetch(`${getFarmsApiBaseUrl()}/farms`, {
       body: JSON.stringify(payload),
       cache: "no-store",
       headers: {
@@ -803,16 +798,19 @@ export async function createFarm(payload: CreateFarmPayload, cookie?: string) {
         ...(cookie ? { cookie } : {}),
       },
       method: "POST",
-      signal: AbortSignal.timeout(COLD_START_TIMEOUT_MS),
+      signal,
     });
+    if (!response.ok) {
+      throw new FarmsApiError(
+        await readErrorMessage(response),
+        response.status,
+      );
+    }
   } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError") {
+    if (error instanceof FarmsApiError) throw error;
+    if (isTimeout(error)) {
       throw new FarmsApiError("The farms service timed out.", 504);
     }
     throw error;
-  }
-
-  if (!response.ok) {
-    throw new FarmsApiError(await readErrorMessage(response), response.status);
   }
 }

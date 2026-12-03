@@ -86,4 +86,5 @@ export type FarmFormErrors = Partial<Record<keyof FarmFormValues, string>>;
 export type DirectoryViewMode = "grid" | "list" | "map";
 export type FarmSortOption = "newest" | "name" | "canton" | "nearest";
 
+/** Status of the farm data a render loaded — NOT a live backend probe (offline: no data; degraded: partial snapshot; online: complete). */
 export type ServiceStatus = "online" | "degraded" | "offline";

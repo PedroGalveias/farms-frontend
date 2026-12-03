@@ -5,14 +5,13 @@ import ProductView, {
   type ProductSibling,
 } from "@/components/product/ProductView";
 import RouteDataSkeleton from "@/components/RouteDataSkeleton";
-import { getFarmFacets, getFarms, type FarmsQuery } from "@/lib/farms-service";
+import { loadLandingFarms } from "@/lib/landing-farms";
 import { facetsFromApi } from "@/lib/directory-facets";
 import {
   DEFAULT_LOCALE,
   isLocale,
   translate,
   localeAlternates,
-  type Locale,
 } from "@/lib/i18n";
 import { categoryLabel, categorySlug } from "@/lib/categories";
 import { getFarmGroups } from "@/lib/farms";
@@ -24,23 +23,11 @@ import {
 } from "@/lib/product-pages";
 import { serializeJsonLd } from "@/lib/share";
 import { getSiteUrl } from "@/lib/site";
-import type { Farm } from "@/types/farm";
 
 // Pre-render every product page at build time; the catalog changes rarely.
 
 export function generateStaticParams() {
   return getProductSlugs().map((slug) => ({ slug }));
-}
-
-async function safeGetFarms(
-  locale: Locale,
-  query: FarmsQuery = {},
-): Promise<Farm[]> {
-  try {
-    return await getFarms(locale, query);
-  } catch {
-    return [];
-  }
 }
 
 export async function generateMetadata({
@@ -91,14 +78,14 @@ async function ProductContent({
     notFound();
   }
 
-  const facetsPromise = getFarmFacets(locale);
   const apiSlug = categorySlug(category);
   const query = apiSlug ? { categories: [apiSlug] } : {};
-  const [apiFacets, categoryFarms] = await Promise.all([
-    facetsPromise,
-    safeGetFarms(locale, query),
-  ]);
-  const fallbackFarms = apiFacets ? [] : await safeGetFarms(locale);
+  const {
+    facets: apiFacets,
+    scoped: categoryFarms,
+    all,
+  } = await loadLandingFarms(locale, query);
+  const fallbackFarms = all ?? [];
   const farms = categoryFarms
     .filter((farm) => matchesCategories(farm, [category], "any"))
     .sort((a, b) => a.name.localeCompare(b.name));

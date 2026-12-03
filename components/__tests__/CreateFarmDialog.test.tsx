@@ -3,6 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LanguageProvider from "@/components/i18n/LanguageProvider";
 import CreateFarmDialog from "@/components/CreateFarmDialog";
+import { de } from "@/lib/messages/de";
+import { en } from "@/lib/messages/en";
+import { fr } from "@/lib/messages/fr";
+import { it as itMessages } from "@/lib/messages/it";
+import { rm } from "@/lib/messages/rm";
 
 function renderDialog() {
   return render(
@@ -107,13 +112,13 @@ describe("CreateFarmDialog submission", () => {
     await fillValidForm(user);
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
-    expect(
-      await screen.findByText(
-        /may already have been added/i,
-        {},
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
+    const notice = await screen.findByText(
+      en.create_timeout,
+      {},
+      { timeout: 5000 },
+    );
+    expect(notice).toHaveTextContent(en.create_timeout);
+    expect(notice.textContent).not.toMatch(/duplicate/i);
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
     await waitFor(() => expect(createCalls(spy)).toHaveLength(2));
@@ -133,16 +138,21 @@ describe("CreateFarmDialog submission", () => {
     await fillValidForm(user);
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
-    await screen.findByText(
-      /may already have been added/i,
-      {},
-      { timeout: 5000 },
-    );
+    await screen.findByText(en.create_timeout, {}, { timeout: 5000 });
     await user.type(screen.getByRole("textbox", { name: "Farm name" }), " Süd");
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
     await waitFor(() => expect(createCalls(spy)).toHaveLength(2));
     const [first, second] = sentKeys(spy);
     expect(second).not.toBe(first);
+  });
+});
+
+describe("create_timeout copy", () => {
+  it("is non-empty and never promises duplicate protection in any locale", () => {
+    for (const dict of [en, de, fr, itMessages, rm]) {
+      expect(dict.create_timeout.trim()).not.toBe("");
+      expect(dict.create_timeout).not.toMatch(/duplicat|Duplikat|doublon/i);
+    }
   });
 });

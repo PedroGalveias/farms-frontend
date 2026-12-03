@@ -6,7 +6,7 @@ import {
 } from "@/lib/farms-service";
 import { toQuickSearchFarm } from "@/lib/directory";
 import { DEFAULT_LOCALE, isLocale, translate } from "@/lib/i18n";
-import type { ServiceStatus } from "@/types/farm";
+import { serviceStatusFor } from "@/lib/service-status";
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof FarmsApiError) {
@@ -45,13 +45,7 @@ export default async function QuickSearchPage({
         ? null
         : translate(locale, "data_partial");
 
-  let serviceStatus: ServiceStatus = "online";
-
-  if (farmsResult.status === "rejected") {
-    serviceStatus = "offline";
-  } else if (loadError) {
-    serviceStatus = "degraded";
-  }
+  const serviceStatus = serviceStatusFor(farmsResult);
 
   return (
     <QuickSearchExperience
