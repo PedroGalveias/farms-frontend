@@ -154,8 +154,10 @@ export default function AuthProvider({
   }, [beginGeneration, checkSession]);
 
   const logout = useCallback(async () => {
-    const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
     const outcome = await runSessionMutation(async () => {
+      // Start the budget when this request is sent, not while it waits in
+      // the queue behind another mutation.
+      const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
       try {
         await fetch("/api/auth/logout", { method: "POST", signal });
       } catch {
@@ -173,8 +175,8 @@ export default function AuthProvider({
       email: string;
       password: string;
     }): Promise<LoginResult> => {
-      const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
       const { result, committed } = await runSessionMutation(async () => {
+        const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
         let res: Response;
         try {
           res = await fetch("/api/auth/login", {
