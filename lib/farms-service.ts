@@ -50,22 +50,6 @@ const TOTAL_BUDGET_MS = 25_000;
 // request, which 8s reliably lost — every visitor arriving at a cold backend
 // got an empty directory. Only page 0 gets this budget; the rest are hot.
 const COLD_START_TIMEOUT_MS = 20_000;
-const HEALTH_TIMEOUT_MS = 4000;
-
-export async function getFarmsHealth() {
-  try {
-    // Health must be fresh and snappy, so the status banner reflects a
-    // slow/unreachable backend quickly rather than stalling.
-    const response = await fetch(`${getFarmsApiBaseUrl()}/health_check`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
-    });
-
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
 
 /** Cache tag for the farm list — bust it with revalidateTag(FARMS_CACHE_TAG). */
 export const FARMS_CACHE_TAG = "farms";
@@ -106,7 +90,8 @@ const FARMS_MAX_PAGES = 100;
 // a backend that is paying for them. Ramping costs one extra wave on a large
 // dataset and nothing at all on a small one — a directory that fits in two
 // pages still makes exactly two requests.
-const FARMS_PAGE_CONCURRENCY = 6;
+const FARMS_PAGE_CONCURRENCY =
+  process.env.NEXT_PHASE === "phase-production-build" ? 2 : 6;
 
 /**
  * The `GET /farms` filter subset the directory sends.
@@ -347,7 +332,12 @@ export async function getFarmsSnapshot(
   locale: Locale = DEFAULT_LOCALE,
   query: FarmsQuery = {},
 ): Promise<FarmsSnapshot> {
-  const result = await cachedFarms(locale, canonicalizeFarmsQuery(query));
+  // List responses are locale-independent; taxonomy and detail caches retain locale.
+  void locale;
+  const result = await cachedFarms(
+    DEFAULT_LOCALE,
+    canonicalizeFarmsQuery(query),
+  );
   if ("failure" in result) {
     throw new FarmsApiError(result.failure.message, result.failure.status);
   }
@@ -777,21 +767,50 @@ async function fetchFarmById(
   return normalizeFarm(farm as Farm);
 }
 
+/**
+ * Create a farm. Uses the cold-start budget: a free-tier backend waking up can
+ * take well over the normal request timeout, and aborting early does not stop
+ * the backend from creating the farm — it only hides the outcome. A timeout,
+ * whether it hits before the response or while reading its body, is reported
+ * as 504, which means "outcome unknown": the farm may or may not have been
+ * created. Retrying with the same idempotency key is intended to be
+ * de-duplicated by the backend, but this repo cannot guarantee that.
+ */
 export async function createFarm(payload: CreateFarmPayload, cookie?: string) {
-  const response = await fetch(`${getFarmsApiBaseUrl()}/farms`, {
-    body: JSON.stringify(payload),
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      // Forward the caller's session so the backend can authorize the create
-      // if it requires it; harmless when it doesn't.
-      ...(cookie ? { cookie } : {}),
-    },
-    method: "POST",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-
-  if (!response.ok) {
-    throw new FarmsApiError(await readErrorMessage(response), response.status);
+  const signal = AbortSignal.timeout(COLD_START_TIMEOUT_MS);
+  // Duck-typed on `name`: a DOMException from another realm (jsdom in tests)
+  // is not `instanceof Error` here.
+  const isTimeout = (error: unknown) =>
+    (typeof error === "object" &&
+      error !== null &&
+      (error as { name?: unknown }).name === "TimeoutError") ||
+    (signal.aborted &&
+      (signal.reason as { name?: string } | undefined)?.name ===
+        "TimeoutError");
+  try {
+    const response = await fetch(`${getFarmsApiBaseUrl()}/farms`, {
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        // Forward the caller's session so the backend can authorize the create
+        // if it requires it; harmless when it doesn't.
+        ...(cookie ? { cookie } : {}),
+      },
+      method: "POST",
+      signal,
+    });
+    if (!response.ok) {
+      throw new FarmsApiError(
+        await readErrorMessage(response),
+        response.status,
+      );
+    }
+  } catch (error) {
+    if (error instanceof FarmsApiError) throw error;
+    if (isTimeout(error)) {
+      throw new FarmsApiError("The farms service timed out.", 504);
+    }
+    throw error;
   }
 }

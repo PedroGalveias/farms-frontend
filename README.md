@@ -247,7 +247,7 @@ The frontend is built against these [`farms`](https://github.com/PedroGalveias/f
 
 `GET /farms` is parsed **shape-tolerantly**: both the taxonomy-aware `{ farms, next_cursor }` page shape (cursor pagination followed automatically) and a plain `Farm[]` array are accepted, so either backend generation works. Farms carry `products[]` (slug, names, group, stock status) and derived `categories[]` when the backend provides them.
 
-`POST /farms` expects `name`, `address`, `canton`, `coordinates`, `categories`, and an `idempotency_key`. The browser submits the farm fields to the local `app/api/farms` route handler, which adds a fresh `idempotency_key` before forwarding to the backend.
+`POST /farms` expects `name`, `address`, `canton`, `coordinates`, `categories`, and an `idempotency_key`. The browser mints the `idempotency_key` once per logical submission and reuses it when an identical submission is retried (after a timeout, for example), so the backend can de-duplicate; the local `app/api/farms` route handler validates it and forwards it. Requests without a key (older open tabs) are still accepted and get a fresh one.
 
 Auth goes through the local `app/api/auth/*` BFF handlers, which keep the session token in an `httpOnly` cookie — it is never exposed to client-side JavaScript.
 

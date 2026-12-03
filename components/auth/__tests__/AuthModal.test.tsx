@@ -2,25 +2,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import LanguageProvider from "@/components/i18n/LanguageProvider";
 import AuthModal from "@/components/auth/AuthModal";
+import { en } from "@/lib/messages/en";
 
 let appendedOpener: HTMLButtonElement | null = null;
 
 function renderModal(mode: "login" | "register" = "login") {
   const onClose = vi.fn();
   const onSwitch = vi.fn();
-  const onAuthenticated = vi.fn();
+  const onLogin = vi.fn();
   render(
     <LanguageProvider>
       <AuthModal
         mode={mode}
         noticeKey={null}
-        onAuthenticated={onAuthenticated}
+        onLogin={onLogin}
         onClose={onClose}
         onSwitch={onSwitch}
       />
     </LanguageProvider>,
   );
-  return { onClose, onSwitch, onAuthenticated };
+  return { onClose, onSwitch, onLogin };
 }
 
 afterEach(() => {
@@ -119,5 +120,41 @@ describe("AuthModal forgot-password flow", () => {
     await waitFor(() => expect(confirmation).toHaveFocus());
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
     expect(document.activeElement).not.toBe(opener);
+  });
+});
+
+describe("AuthModal login errors", () => {
+  function submitLogin() {
+    fireEvent.change(screen.getByLabelText(/email/i), {
+      target: { value: "pedro@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/^password$/i), {
+      target: { value: "secret-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^log in$/i }));
+  }
+
+  it("shows the mapped credentials error for a 401", async () => {
+    const { onLogin } = renderModal();
+    onLogin.mockResolvedValue({ ok: false, status: 401 });
+    submitLogin();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      en.auth_err_credentials,
+    );
+    expect(onLogin).toHaveBeenCalledWith({
+      email: "pedro@example.com",
+      password: "secret-password",
+    });
+  });
+
+  it("shows the generic error when the request never got a status", async () => {
+    const { onLogin } = renderModal();
+    onLogin.mockResolvedValue({ ok: false, status: null });
+    submitLogin();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      en.auth_err_generic,
+    );
   });
 });

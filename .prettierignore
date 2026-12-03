@@ -9,3 +9,6 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 next-env.d.ts
+
+# Local reviewer scratch artifacts
+.consensus/

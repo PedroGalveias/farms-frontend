@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import dynamic from "next/dynamic";
 import { MapPin, Plus } from "lucide-react";
 import FarmCard from "@/components/FarmCard";
@@ -17,8 +18,12 @@ const FarmsMap = dynamic(() => import("@/components/FarmsMap"), {
 });
 
 interface DirectoryResultsProps {
+  isUpdating?: boolean;
   visibleFarms: Farm[];
   totalFarmCount: number;
+  /** False when the directory fetch failed or is partial: an empty list then proves nothing. */
+  dataComplete: boolean;
+  onRetry: () => void;
   viewMode: DirectoryViewMode;
   visibleCount: number;
   distanceByFarmId: Map<string, number | null>;
@@ -29,9 +34,12 @@ interface DirectoryResultsProps {
   onResetFilters: () => void;
 }
 
-export default function DirectoryResults({
+function DirectoryResults({
+  isUpdating = false,
   visibleFarms,
   totalFarmCount,
+  dataComplete,
+  onRetry,
   viewMode,
   visibleCount,
   distanceByFarmId,
@@ -42,6 +50,41 @@ export default function DirectoryResults({
   onResetFilters,
 }: DirectoryResultsProps) {
   const t = useT();
+
+  if (isUpdating)
+    return (
+      <section
+        className="mt-8 animate-pulse rounded-panel bg-tone p-12"
+        aria-busy="true"
+      >
+        <p role="status" className="sr-only">
+          {t("directory_updating")}
+        </p>
+      </section>
+    );
+
+  if (visibleFarms.length === 0 && !dataComplete) {
+    // A failed or incomplete fetch cannot prove there are no (matching) farms,
+    // so offer a retry only — never "none available"/"none match".
+    return (
+      <section className="mt-8 rounded-panel border border-dashed border-line bg-tone/40 px-6 py-16 text-center">
+        <div className="mx-auto max-w-xl">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-field bg-pine/10 text-pine">
+            <MapPin className="h-7 w-7" />
+          </div>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <button
+              className="rounded-chip border border-line bg-cloud px-6 py-3.5 text-sm font-semibold text-ink/75 transition hover:border-ink/25 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/20"
+              onClick={onRetry}
+              type="button"
+            >
+              {t("toolbar_refresh")}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (visibleFarms.length === 0) {
     return (
@@ -134,7 +177,7 @@ export default function DirectoryResults({
                   // touch) is computed once and can't grow with the list.
                   live={viewMode === "grid" && index < 3}
                   onLongPress={onLongPressFarm}
-                  onOpen={(sourceEl) => onOpenFarm(farm, sourceEl)}
+                  onOpen={onOpenFarm}
                   variant={viewMode}
                 />
               </Reveal>
@@ -162,3 +205,5 @@ export default function DirectoryResults({
     </section>
   );
 }
+
+export default memo(DirectoryResults);

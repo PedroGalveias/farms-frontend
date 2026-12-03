@@ -327,6 +327,7 @@ export const rm: Dict = {
   results_loadMore: "Chargiar dapli",
   results_left: "anc {n}",
   empty_noneAvailable: "Anc naginas fattorias disponiblas.",
+  directory_updating: "Actualisaziun dals resultats…",
   empty_noneMatch: "Naginas fattorias correspundan als filters actuals.",
   empty_noneAvailableSub:
     "Las datas da las fattorias n'èn actualmain betg disponiblas. Turna prest, u agiunta la emprima fattoria.",
@@ -481,6 +482,8 @@ export const rm: Dict = {
   qs_none_any: "Actualmain n'offra nagin manaschi quests products.",
   qs_match_any_instead: "Midar a «tge ch'i saja»",
   qs_clear_selection: "Stizzar la tscherna ({n})",
+  qs_selection_limit:
+    "Ti pos tscherner fin a {n} products. Stizza in per agiuntar in auter.",
   qs_sr_none: "Nagins products tschernids.",
   qs_sr_matches_one: "{n} manaschi correspunda a tia tscherna.",
   qs_sr_matches_many: "{n} manaschis correspundan a tia tscherna.",
@@ -522,6 +525,8 @@ export const rm: Dict = {
   create_submit: "Crear manaschi",
   create_saving: "Memorisar il manaschi",
   create_error: "Impussibel da crear il manaschi al mument.",
+  create_timeout:
+    "Il servetsch dals manaschis n’ha betg respundì a temp, perquai na pudain nus betg confermar sche tes manaschi è vegnì memorisà. I po durar in pèr minutas fin ch’el cumpara en il register. Sche ti emprovas anc ina giada, trametta las medemas indicaziuns senza las midar.",
   form_err_name: "Endatescha in num da manaschi.",
   form_err_address: "Endatescha in'adressa.",
   form_err_canton_required: "Tscherna in chantun.",

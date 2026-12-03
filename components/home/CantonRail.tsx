@@ -38,9 +38,11 @@ export default function CantonRail({
   // toolbar select rather than a tap on the rail itself.
   useEffect(() => {
     if (selectedCanton === "all") return;
-    const chip = railRef.current?.querySelector<HTMLElement>(
-      `[data-canton="${selectedCanton}"]`,
-    );
+    // Compare via dataset rather than interpolating the URL-sourced value into
+    // a selector: `?canton=BE"]` made querySelector throw and crashed the page.
+    const chip = Array.from(
+      railRef.current?.querySelectorAll<HTMLElement>("[data-canton]") ?? [],
+    ).find((element) => element.dataset.canton === selectedCanton);
     chip?.scrollIntoView?.({
       behavior: "smooth",
       inline: "nearest",

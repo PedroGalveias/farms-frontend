@@ -267,7 +267,10 @@ export default async function RootLayout({
       <body className={archivo.variable}>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <ThemeProvider>
-          <LanguageProvider initialLocale={locale} messages={MESSAGES[locale]}>
+          <LanguageProvider
+            initialLocale={locale}
+            messages={locale === "en" ? undefined : MESSAGES[locale]}
+          >
             <ViewTransitions>
               <ToastProvider>
                 <AuthProvider>

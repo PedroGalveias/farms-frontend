@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Heart,
@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { tagLabel } from "@/lib/products";
 import { haptic } from "@/lib/haptics";
-import { prefetchFarmDetail } from "@/lib/prefetch";
 import { playTick } from "@/lib/sound";
 import HapticTap from "@/components/ui/HapticTap";
 import { formatDistanceShort, isRecentlyAdded } from "@/lib/directory";
@@ -71,7 +70,7 @@ interface FarmCardProps {
   variant?: DirectoryViewMode;
   /** Open the detail sheet. `sourceEl` (the card) is handed to the View
    *  Transition so the card morphs into the sheet. */
-  onOpen?: (sourceEl?: HTMLElement | null) => void;
+  onOpen?: (farm: Farm, sourceEl?: HTMLElement | null) => void;
   /** Long-press (touch) opens the quick-actions sheet for this farm. */
   onLongPress?: (farm: Farm) => void;
   /** Distance from the visitor's location, when known — shows a badge. */
@@ -146,7 +145,7 @@ function CategoryChips({
   );
 }
 
-export default function FarmCard({
+function FarmCard({
   farm,
   variant = "grid",
   onOpen,
@@ -180,7 +179,7 @@ export default function FarmCard({
   const articleRef = useRef<HTMLElement>(null);
   const press = useLongPress(
     onLongPress ? () => onLongPress(farm) : undefined,
-    () => onOpen?.(articleRef.current),
+    () => onOpen?.(farm, articleRef.current),
   );
 
   // A transparent button stretched over the whole card opens the detail sheet
@@ -195,16 +194,6 @@ export default function FarmCard({
         className="absolute inset-0 z-0 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2"
         data-cursor={t("command_hint_select")}
         {...press}
-        // Instant navigation (§7): warm the lazy map chunk the moment the user
-        // signals intent — hovering, or the first touch of a press — so the
-        // detail sheet's map is already loaded when the morph runs. Declared
-        // AFTER {...press} so this pointer-down wins; it re-invokes the
-        // long-press handler so press tracking is preserved.
-        onPointerDown={(event) => {
-          prefetchFarmDetail();
-          press.onPointerDown(event);
-        }}
-        onPointerEnter={prefetchFarmDetail}
         type="button"
       />
     ) : null;
@@ -311,3 +300,5 @@ export default function FarmCard({
     </article>
   );
 }
+
+export default memo(FarmCard);

@@ -12,7 +12,6 @@ import {
   FarmsApiError,
   getFarmFacets,
   getFarmsSnapshot,
-  getFarmsHealth,
 } from "@/lib/farms-service";
 import {
   narrowsTheDirectory,
@@ -21,7 +20,8 @@ import {
 } from "@/lib/directory-params";
 import { toDirectoryFarm } from "@/lib/directory";
 import { facetsFromApi } from "@/lib/directory-facets";
-import type { ServiceStatus } from "@/types/farm";
+import { zurichMonthIndex } from "@/lib/farms";
+import { serviceStatusFor } from "@/lib/service-status";
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof FarmsApiError) {
@@ -105,8 +105,7 @@ async function HomeDirectory({
   const query = initialFacets ? toFarmsQuery(initialParams) : {};
   const isNarrowed = narrowsTheDirectory(query);
 
-  const [healthResult, farmsResult] = await Promise.allSettled([
-    getFarmsHealth(),
+  const [farmsResult] = await Promise.allSettled([
     getFarmsSnapshot(locale, query),
   ]);
 
@@ -125,16 +124,11 @@ async function HomeDirectory({
         ? null
         : translate(locale, "data_partial");
 
-  let serviceStatus: ServiceStatus = "online";
-
-  if (healthResult.status === "rejected" || !healthResult.value) {
-    serviceStatus = "offline";
-  } else if (loadError) {
-    serviceStatus = "degraded";
-  }
+  const serviceStatus = serviceStatusFor(farmsResult);
 
   return (
     <FarmsPageShell
+      month={zurichMonthIndex()}
       initialFarms={farms}
       initialFacets={initialFacets}
       initialParams={initialParams}

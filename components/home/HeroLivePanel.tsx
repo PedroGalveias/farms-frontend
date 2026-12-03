@@ -1,13 +1,16 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "@/components/i18n/LocalizedLink";
 import { ArrowRight, Sparkles } from "lucide-react";
 import CountUp from "@/components/motion/CountUp";
 import { useLanguage, useT } from "@/components/i18n/LanguageProvider";
+import { zurichMonthIndex } from "@/lib/farms";
 import { SEASONAL_BY_MONTH, produceEmoji, produceLabel } from "@/lib/seasonal";
 import type { Farm } from "@/types/farm";
 
 interface HeroLivePanelProps {
+  month?: number;
   farms: Farm[];
   farmCount: number;
   cantonCount: number;
@@ -28,23 +31,30 @@ export default function HeroLivePanel({
   farmCount,
   cantonCount,
   onOpenFarm,
+  month,
 }: HeroLivePanelProps) {
   const t = useT();
   const { locale } = useLanguage();
 
-  const month = new Date().getMonth();
-  const monthItems = SEASONAL_BY_MONTH[month] ?? [];
+  const monthIndex = month ?? zurichMonthIndex();
+  const monthItems = SEASONAL_BY_MONTH[monthIndex] ?? [];
   const inSeason = monthItems.slice(0, IN_SEASON_LIMIT);
   // The chips are a door, not a wall — surface how much more the calendar has.
   const extraCount = monthItems.length - inSeason.length;
 
   // Newest additions to the directory, most recent first.
-  const newest = [...farms]
-    .sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    )
-    .slice(0, NEWEST_LIMIT);
+  const newest = useMemo(() => {
+    const top: { farm: Farm; time: number }[] = [];
+    for (const farm of farms) {
+      const parsed = Date.parse(farm.created_at);
+      const time = Number.isFinite(parsed) ? parsed : 0;
+      const index = top.findIndex((entry) => time > entry.time);
+      if (index < 0) top.push({ farm, time });
+      else top.splice(index, 0, { farm, time });
+      if (top.length > NEWEST_LIMIT) top.pop();
+    }
+    return top.map(({ farm }) => farm);
+  }, [farms]);
 
   return (
     <div className="glass hero-pane rise-in flex flex-col justify-between gap-5 rounded-panel p-6 sm:p-7">

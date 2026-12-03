@@ -23,7 +23,13 @@ import { expect, test, type Page } from "@playwright/test";
  * real value; every caller here asserts on a positive total anyway.
  */
 async function reportedTotal(page: Page, url: string): Promise<number> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(url);
+  // The streamed count can precede hydration; wait for handlers before interacting.
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme-hydrated",
+    "true",
+  );
 
   return currentReportedTotal(page);
 }
@@ -47,9 +53,13 @@ test.describe("server-side directory filtering", () => {
     page,
   }) => {
     await page.goto("/?canton=BE");
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-theme-hydrated",
+      "true",
+    );
 
     const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    await trigger.scrollIntoViewIfNeeded();
     await expect(async () => {
       if ((await trigger.getAttribute("aria-expanded")) !== "true") {
         await trigger.click();
@@ -89,6 +99,7 @@ test.describe("server-side directory filtering", () => {
   }) => {
     await reportedTotal(page, "/?canton=BE");
     const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    await trigger.scrollIntoViewIfNeeded();
     await expect(async () => {
       if ((await trigger.getAttribute("aria-expanded")) !== "true") {
         await trigger.click();
@@ -118,6 +129,129 @@ test.describe("server-side directory filtering", () => {
 
     expect(all).toBeGreaterThan(bern);
     await expect(page).not.toHaveURL(/canton=/);
+    await expect.poll(() => currentReportedTotal(page)).toBe(all);
+  });
+});
+
+/** Waits until client handlers are attached; interacting earlier is a no-op. */
+async function waitForHydration(page: Page) {
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme-hydrated",
+    "true",
+  );
+}
+
+/**
+ * The header home link (`href="/"`). The mobile header and the desktop rail
+ * each carry one and only one of them is shown per viewport.
+ */
+function homeLink(page: Page) {
+  return page.locator('a[href="/"]:visible').first();
+}
+
+/** The rendered results list (absent while the directory is updating). */
+function resultsSection(page: Page) {
+  return page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: /^\d+\s+farms$/i }) });
+}
+
+async function pickCanton(page: Page, key: string) {
+  const trigger = page.getByRole("button", { name: "Canton", exact: true });
+  await trigger.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+      await trigger.click();
+    }
+    await expect(trigger).toHaveAttribute("aria-expanded", "true", {
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 15_000 });
+  const listbox = page.getByRole("listbox");
+  await expect(listbox).toBeVisible();
+  await listbox.focus();
+  await listbox.press(key);
+  await listbox.press("Enter");
+}
+
+test.describe("directory reconciliation with server commits", () => {
+  test("(12) an external link home adopts the unfiltered directory", async ({
+    page,
+  }) => {
+    const all = await reportedTotal(page, "/");
+    await reportedTotal(page, "/?canton=BE");
+
+    await homeLink(page).click();
+
+    await expect(page).toHaveURL(
+      (url) => url.pathname === "/" && !url.searchParams.has("canton"),
+    );
+    await expect(
+      page.getByRole("button", { name: "Canton", exact: true }),
+    ).toContainText("All cantons");
+    await expect.poll(() => currentReportedTotal(page)).toBe(all);
+  });
+
+  test("(13) a held owned navigation shows busy, then keeps typing made meanwhile", async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.searchParams.get("canton") === "VD",
+      async (route) => {
+        const request = route.request();
+        const isRsc =
+          request.headers()["rsc"] === "1" ||
+          new URL(request.url()).searchParams.has("_rsc");
+        if (isRsc) await held;
+        await route.continue();
+      },
+    );
+
+    await reportedTotal(page, "/?canton=BE");
+    await pickCanton(page, "v");
+
+    await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+    // While the VD payload is held, the BE rows must not be shown as results.
+    await expect(resultsSection(page)).toHaveCount(0);
+    await expect(
+      page.locator("article").filter({ hasText: /Testhof BE|Berghof Studer/ }),
+    ).toHaveCount(0);
+
+    const search = page.getByRole("combobox", { name: /search/i }).first();
+    await search.fill("Testhof");
+    release();
+
+    await expect(search).toHaveValue("Testhof");
+    const names = resultsSection(page).getByRole("heading", {
+      name: /Testhof/,
+    });
+    await expect(names.first()).toBeVisible();
+    // textContent, not innerText: off-screen cards use content-visibility:auto,
+    // and innerText is "" for content whose rendering is skipped.
+    for (const name of await names.allTextContents()) {
+      expect(name).toMatch(/Testhof VD /);
+    }
+    await expect(page).toHaveURL(/canton=VD/);
+    await expect(page).toHaveURL(/q=Testhof/);
+  });
+
+  test("(14) the home link after a local search clears it", async ({
+    page,
+  }) => {
+    const all = await reportedTotal(page, "/");
+    await waitForHydration(page);
+
+    const search = page.getByRole("combobox", { name: /search/i }).first();
+    await search.fill("Berghof");
+    await expect(page).toHaveURL(/\?q=Berghof/);
+
+    await homeLink(page).click();
+
+    await expect(search).toHaveValue("");
     await expect.poll(() => currentReportedTotal(page)).toBe(all);
   });
 });

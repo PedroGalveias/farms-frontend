@@ -324,6 +324,7 @@ export const it: Dict = {
   results_loadMore: "Carica altri",
   results_left: "ancora {n}",
   empty_noneAvailable: "Nessuna fattoria disponibile al momento.",
+  directory_updating: "Aggiornamento dei risultati…",
   empty_noneMatch: "Nessuna fattoria corrisponde ai filtri attuali.",
   empty_noneAvailableSub:
     "I dati delle fattorie non sono al momento disponibili. Torna presto, oppure aggiungi la prima fattoria.",
@@ -478,6 +479,8 @@ export const it: Dict = {
   qs_none_any: "Al momento nessuna fattoria offre questi prodotti.",
   qs_match_any_instead: "Passa a «qualsiasi»",
   qs_clear_selection: "Cancella selezione ({n})",
+  qs_selection_limit:
+    "Puoi scegliere fino a {n} prodotti. Rimuovine uno per aggiungerne un altro.",
   qs_sr_none: "Nessun prodotto selezionato.",
   qs_sr_matches_one: "{n} fattoria corrisponde alla tua selezione.",
   qs_sr_matches_many: "{n} fattorie corrispondono alla tua selezione.",
@@ -518,6 +521,8 @@ export const it: Dict = {
   create_submit: "Crea fattoria",
   create_saving: "Salvataggio fattoria",
   create_error: "Impossibile creare la fattoria al momento.",
+  create_timeout:
+    "Il servizio delle fattorie non ha risposto in tempo, quindi non possiamo confermare se la tua fattoria è stata salvata. Potrebbero volerci alcuni minuti prima che compaia nell’elenco. Se riprovi, invia gli stessi dati senza modificarli.",
   form_err_name: "Inserisci un nome per la fattoria.",
   form_err_address: "Inserisci un indirizzo.",
   form_err_canton_required: "Scegli un cantone.",

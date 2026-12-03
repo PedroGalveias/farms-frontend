@@ -51,6 +51,11 @@ interface PersonalizationValue {
   toggleFarmInCollection: (id: string, farmId: string) => void;
 }
 
+const PersonalizationActionsContext = createContext<Pick<
+  PersonalizationValue,
+  "recordView"
+> | null>(null);
+
 const PersonalizationContext = createContext<PersonalizationValue | null>(null);
 
 /**
@@ -231,10 +236,14 @@ export default function PersonalizationProvider({
     ],
   );
 
+  const actions = useMemo(() => ({ recordView }), [recordView]);
+
   return (
-    <PersonalizationContext.Provider value={value}>
-      {children}
-    </PersonalizationContext.Provider>
+    <PersonalizationActionsContext.Provider value={actions}>
+      <PersonalizationContext.Provider value={value}>
+        {children}
+      </PersonalizationContext.Provider>
+    </PersonalizationActionsContext.Provider>
   );
 }
 
@@ -246,4 +255,13 @@ export function usePersonalization(): PersonalizationValue {
     );
   }
   return context;
+}
+
+export function usePersonalizationActions() {
+  const actions = useContext(PersonalizationActionsContext);
+  if (!actions)
+    throw new Error(
+      "usePersonalizationActions requires PersonalizationProvider",
+    );
+  return actions;
 }

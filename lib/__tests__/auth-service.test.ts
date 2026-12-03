@@ -51,8 +51,26 @@ describe("fetchCurrentUser", () => {
     );
   });
 
-  it("treats an unreachable backend as logged-out", async () => {
+  it("throws a 503 for an unreachable backend instead of reporting logged-out", async () => {
+    // "Could not check" must stay distinguishable from "anonymous", or a cold
+    // backend signs members out of the UI.
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("ECONNREFUSED"));
-    await expect(fetchCurrentUser("farms-session=abc")).resolves.toBeNull();
+    await expect(fetchCurrentUser("farms-session=abc")).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+
+  it("keeps 403 distinct from an anonymous 401", async () => {
+    mockFetch(403, { error: "forbidden" });
+    await expect(fetchCurrentUser("farms-session=abc")).rejects.toBeInstanceOf(
+      FarmsApiError,
+    );
+  });
+
+  it("rejects a 200 whose body is not a user", async () => {
+    mockFetch(200, { ok: true });
+    await expect(fetchCurrentUser("farms-session=abc")).rejects.toMatchObject({
+      status: 502,
+    });
   });
 });

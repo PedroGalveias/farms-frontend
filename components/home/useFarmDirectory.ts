@@ -5,10 +5,11 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/i18n/LanguageProvider";
 import {
   rankMostWanted,
@@ -18,12 +19,14 @@ import {
 import { groupCantonsByRegion } from "@/lib/farms";
 import { facetsFromFarms, type DirectoryFacets } from "@/lib/directory-facets";
 import {
+  directorySearchText,
   farmDistanceKm,
   getCantonCounts,
   getCategoryCounts,
   matchesCanton,
   matchesCategories,
   matchesSearch,
+  normalizeDirectorySearch,
   withinRadius,
   type CategoryMatchMode,
 } from "@/lib/directory";
@@ -37,7 +40,10 @@ import {
 } from "@/lib/geolocation";
 import {
   DEFAULT_DIRECTORY_PARAMS,
+  directoryUrlParams,
   parseDirectoryParams,
+  serializeDirectoryParams,
+  needsServerNavigation,
   type DirectoryParams,
 } from "@/lib/directory-params";
 import type { DirectoryViewMode, Farm, FarmSortOption } from "@/types/farm";
@@ -97,6 +103,49 @@ export function useFarmDirectory(
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [isRefreshing, startRefreshTransition] = useTransition();
+  const [isNavigating, startNavigationTransition] = useTransition();
+  // Last server params object reconciled against, and the canonical key of this
+  // hook's own in-flight navigation/refresh. State (not refs): read during render.
+  const [serverParams, setServerParams] = useState(initialParams);
+  const [requestedKey, setRequestedKey] = useState<string | null>(null);
+  const localState: DirectoryParams = {
+    searchTerm,
+    selectedCanton,
+    selectedCategories,
+    categoryMatchMode,
+    sortOption,
+    radiusKm,
+    viewMode,
+  };
+  const localKey = serializeDirectoryParams(
+    parseDirectoryParams(directoryUrlParams(localState, originCoords !== null)),
+  );
+  // Adjust state during render when the server delivers a new params object, so
+  // a commit never renders new rows through old filters.
+  if (initialParams !== serverParams) {
+    setServerParams(initialParams);
+    const incomingKey = serializeDirectoryParams(initialParams);
+    if (incomingKey === requestedKey) {
+      // Our own commit: keep newer local edits.
+      setRequestedKey(null);
+    } else if (incomingKey !== localKey) {
+      // External navigation (incl. a Link to the same server URL).
+      setRequestedKey(null);
+      setSearchTerm(initialParams.searchTerm);
+      setSelectedCanton(initialParams.selectedCanton);
+      setSelectedCategories(initialParams.selectedCategories);
+      setCategoryMatchMode(initialParams.categoryMatchMode);
+      setSortOption(initialParams.sortOption);
+      setRadiusKm(initialParams.radiusKm);
+      setViewMode(initialParams.viewMode);
+    } // else: equal-params refresh/commit — nothing to adopt, no busy frame
+  }
+  // The payload cannot serve the local filters: exactly the condition under which
+  // the URL effect navigates. Show loading instead of filtering the wrong rows.
+  const awaitingServer =
+    isNarrowed && needsServerNavigation(initialParams, localState);
+  const isUpdating = isNavigating || awaitingServer;
+
   const deferredSearchTerm = useDeferredValue(searchTerm);
   // Gates URL writes until the client has taken over.
   //
@@ -146,55 +195,88 @@ export function useFarmDirectory(
     return () => window.removeEventListener("popstate", applyFromUrl);
   }, []);
 
+  // The canonical key of the last query this hook wrote itself (history write or
+  // owned navigation). Only effects read and write it.
+  const lastOwnQueryRef = useRef<string | null>(null);
+  // Next can serve a same-route navigation (e.g. a Link to "/" after typing
+  // made the URL "/?q=…") from its cached payload: `initialParams` keeps its
+  // identity and the render-phase adoption above never fires. The URL itself
+  // still changes, so adopt any query that is live and not our own write.
+  // FarmsPageShell renders inside the page's dynamic Suspense boundary, so
+  // reading search params here does not affect the prerendered shell.
+  const urlQuery = useSearchParams().toString();
+  const seenQueryRef = useRef(urlQuery);
+  useEffect(() => {
+    if (urlQuery === seenQueryRef.current) return;
+    seenQueryRef.current = urlQuery;
+    const next = parseDirectoryParams(new URLSearchParams(urlQuery));
+    const incomingKey = serializeDirectoryParams(next);
+    const liveKey = serializeDirectoryParams(
+      parseDirectoryParams(new URLSearchParams(window.location.search)),
+    );
+    // A stale echo of an earlier write, or our own write: nothing to adopt.
+    if (incomingKey !== liveKey || incomingKey === lastOwnQueryRef.current) {
+      return;
+    }
+    // Defer setState out of the effect body (repo lint: no sync setState here).
+    queueMicrotask(() => {
+      setSearchTerm(next.searchTerm);
+      setSelectedCanton(next.selectedCanton);
+      setSelectedCategories(next.selectedCategories);
+      setCategoryMatchMode(next.categoryMatchMode);
+      setSortOption(next.sortOption);
+      setRadiusKm(next.radiusKm);
+      setViewMode(next.viewMode);
+    });
+  }, [urlQuery]);
+
   // Mirror the active filters into the URL (shareable, Back-button friendly).
   // A full initial directory can keep this client-side. A server-narrowed
   // initial directory cannot: reset or switching facets may need farms that
   // are not in `initialFarms`, so navigate and let the server fetch the new
   // candidate set.
   useEffect(() => {
-    if (!hydrated) {
+    if (!hydrated || isRefreshing || isNavigating) {
       return;
     }
-    const params = new URLSearchParams();
-    if (searchTerm.trim()) {
-      params.set("q", searchTerm.trim());
-    }
-    if (selectedCanton !== "all") {
-      params.set("canton", selectedCanton);
-    }
-    if (selectedCategories.length > 0) {
-      params.set("cat", selectedCategories.join(","));
-    }
-    if (selectedCategories.length > 1 && categoryMatchMode === "all") {
-      params.set("match", "all");
-    }
-    const sortForUrl =
-      sortOption === "nearest" && !originCoords ? "newest" : sortOption;
-    if (sortForUrl !== "newest") {
-      params.set("sort", sortForUrl);
-    }
-    // Only share a radius that actually does something — see passesRadius.
-    // Emitting it without an origin propagates the broken link onward.
-    if (radiusKm !== null && originCoords) {
-      params.set("radius", String(radiusKm));
-    }
-    if (viewMode !== "grid") {
-      params.set("view", viewMode);
-    }
+    const nextState: DirectoryParams = {
+      searchTerm,
+      selectedCanton,
+      selectedCategories,
+      categoryMatchMode,
+      sortOption,
+      radiusKm,
+      viewMode,
+    };
+    const params = directoryUrlParams(nextState, originCoords !== null);
+    const nextKey = serializeDirectoryParams(parseDirectoryParams(params));
     const query = params.toString();
     const href = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (href === current) {
+    const needsNavigation =
+      isNarrowed && needsServerNavigation(initialParams, nextState);
+    if (href === current && !needsNavigation) {
       return;
     }
 
-    if (isNarrowed) {
-      startRefreshTransition(() => router.replace(href, { scroll: false }));
+    lastOwnQueryRef.current = nextKey;
+    if (needsNavigation) {
+      // Record ownership as an urgent update BEFORE the navigation; an update made
+      // inside the transition can stay pending until the payload commits (verified).
+      queueMicrotask(() => {
+        setRequestedKey(nextKey);
+        startNavigationTransition(() =>
+          router.replace(href, { scroll: false }),
+        );
+      });
     } else {
       window.history.replaceState(null, "", href);
     }
   }, [
     hydrated,
+    isRefreshing,
+    isNavigating,
+    initialParams,
     searchTerm,
     selectedCanton,
     selectedCategories,
@@ -261,7 +343,17 @@ export function useFarmDirectory(
     [categoryOptions, facets],
   );
 
-  const normalizedSearchTerm = deferredSearchTerm.trim().toLowerCase();
+  const normalizedSearchTerm = normalizeDirectorySearch(deferredSearchTerm);
+
+  // Folding diacritics per farm on every keystroke would cost more than the
+  // filter itself; the haystacks only change with the farm list.
+  const searchTextByFarmId = useMemo(() => {
+    const texts = new Map<string, string>();
+    for (const farm of initialFarms) {
+      texts.set(farm.id, directorySearchText(farm));
+    }
+    return texts;
+  }, [initialFarms]);
 
   // "Nearest" only makes sense with a location; fall back gracefully so the
   // sort control always reflects a real, selectable option.
@@ -329,7 +421,11 @@ export function useFarmDirectory(
     return getCategoryCounts(
       initialFarms.filter(
         (farm) =>
-          matchesSearch(farm, normalizedSearchTerm) &&
+          matchesSearch(
+            farm,
+            normalizedSearchTerm,
+            searchTextByFarmId.get(farm.id),
+          ) &&
           matchesCanton(farm, selectedCanton) &&
           passesRadius(farm),
       ),
@@ -340,6 +436,7 @@ export function useFarmDirectory(
     initialParams.selectedCategories.length,
     isNarrowed,
     normalizedSearchTerm,
+    searchTextByFarmId,
     selectedCanton,
     passesRadius,
   ]);
@@ -353,7 +450,11 @@ export function useFarmDirectory(
     return getCantonCounts(
       initialFarms.filter(
         (farm) =>
-          matchesSearch(farm, normalizedSearchTerm) &&
+          matchesSearch(
+            farm,
+            normalizedSearchTerm,
+            searchTextByFarmId.get(farm.id),
+          ) &&
           matchesCategories(farm, selectedCategories, categoryMatchMode) &&
           passesRadius(farm),
       ),
@@ -364,6 +465,7 @@ export function useFarmDirectory(
     initialParams.selectedCanton,
     isNarrowed,
     normalizedSearchTerm,
+    searchTextByFarmId,
     selectedCategories,
     categoryMatchMode,
     passesRadius,
@@ -373,7 +475,11 @@ export function useFarmDirectory(
   const ranked = useMemo(() => {
     const matched = initialFarms.filter(
       (farm) =>
-        matchesSearch(farm, normalizedSearchTerm) &&
+        matchesSearch(
+          farm,
+          normalizedSearchTerm,
+          searchTextByFarmId.get(farm.id),
+        ) &&
         matchesCanton(farm, selectedCanton) &&
         matchesCategories(farm, selectedCategories, categoryMatchMode) &&
         passesRadius(farm),
@@ -414,6 +520,7 @@ export function useFarmDirectory(
   }, [
     initialFarms,
     normalizedSearchTerm,
+    searchTextByFarmId,
     selectedCanton,
     selectedCategories,
     categoryMatchMode,
@@ -450,6 +557,11 @@ export function useFarmDirectory(
   ].filter(Boolean).length;
 
   const refreshDirectory = useCallback(() => {
+    setRequestedKey(
+      serializeDirectoryParams(
+        parseDirectoryParams(new URLSearchParams(window.location.search)),
+      ),
+    );
     startRefreshTransition(async () => {
       try {
         await fetch("/api/farms/refresh", { method: "POST" });
@@ -469,16 +581,24 @@ export function useFarmDirectory(
     setRadiusKm(null);
   }, []);
 
-  const toggleCategory = useCallback((category: string) => {
-    // Selecting a category is a "search" signal for the Most-wanted card.
-    setSelectedCategories((current) => {
-      if (current.includes(category)) {
-        return current.filter((value) => value !== category);
-      }
-      trackSearch([category]);
-      return [...current, category];
-    });
-  }, []);
+  const toggleCategory = useCallback(
+    (category: string) => {
+      // Decide outside the updater: React may run updaters more than once
+      // (always in StrictMode dev), and trackSearch is a counted side effect.
+      // Discrete clicks re-render between events, so this closure is current.
+      const adding = !selectedCategories.includes(category);
+      // Selecting a category is a "search" signal for the Most-wanted card.
+      if (adding) trackSearch([category]);
+      setSelectedCategories((current) =>
+        adding
+          ? current.includes(category)
+            ? current
+            : [...current, category]
+          : current.filter((value) => value !== category),
+      );
+    },
+    [selectedCategories],
+  );
 
   // Distance sorting: request the browser location only on tap (privacy), then
   // remember it so a return visit gets distance-sorted results without asking
@@ -524,6 +644,8 @@ export function useFarmDirectory(
     isLocating,
     locationError,
     isRefreshing,
+    isNavigating,
+    isUpdating,
     originCoords,
     effectiveSort,
     // derived data

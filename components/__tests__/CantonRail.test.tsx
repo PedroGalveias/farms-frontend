@@ -79,4 +79,11 @@ describe("CantonRail", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.getByRole("button")).toHaveTextContent(/Bern/);
   });
+
+  it("does not crash on a canton value that is not a valid selector", () => {
+    // ?canton=BE"] used to be interpolated into querySelector, which threw
+    // inside an effect and replaced the home page with the error boundary.
+    expect(() => renderRail('BE"]')).not.toThrow();
+    expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
+  });
 });

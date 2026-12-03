@@ -36,6 +36,7 @@ const serviceStatusCopy = {
 } as const;
 
 export default function HomeHero({
+  month,
   serviceStatus,
   onAddFarm,
   farms,
@@ -43,6 +44,7 @@ export default function HomeHero({
   cantonCount,
   onOpenFarm,
 }: {
+  month?: number;
   serviceStatus: ServiceStatus;
   onAddFarm: () => void;
   farms: Farm[];
@@ -124,6 +126,7 @@ export default function HomeHero({
       {/* The hero pane is a living dashboard of the directory: what's in
           season, the newest farms, and coverage — real data over decoration. */}
       <HeroLivePanel
+        month={month}
         cantonCount={cantonCount}
         farmCount={farmCount}
         farms={farms}

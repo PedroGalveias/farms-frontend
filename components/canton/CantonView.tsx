@@ -72,7 +72,7 @@ export default function CantonView({
         <div className="mt-7 flex flex-wrap gap-3">
           <Link
             className="inline-flex items-center gap-2 rounded-chip bg-ink px-6 py-3.5 text-sm font-bold text-cloud shadow-elev-3 transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2"
-            href={localizeHref(`/?canton=${code}`, locale)}
+            href={localizeHref(`/?canton=${code.toUpperCase()}`, locale)}
           >
             <MapPin className="h-4 w-4" />
             {t("canton_openDirectory")}
@@ -95,7 +95,7 @@ export default function CantonView({
               <Link
                 className="glass-chip rounded-chip px-3 py-1.5 text-[13px] font-semibold text-ink/70 transition hover:text-ink"
                 href={localizeHref(
-                  `/?canton=${code}&cat=${encodeURIComponent(category)}`,
+                  `/?canton=${code.toUpperCase()}&cat=${encodeURIComponent(category)}`,
                   locale,
                 )}
                 key={category}
@@ -121,7 +121,7 @@ export default function CantonView({
             <div className="mt-8 flex justify-center">
               <Link
                 className="group inline-flex items-center gap-2 rounded-chip bg-ink px-7 py-3.5 text-sm font-bold text-cloud transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2"
-                href={localizeHref(`/?canton=${code}`, locale)}
+                href={localizeHref(`/?canton=${code.toUpperCase()}`, locale)}
               >
                 {t("canton_seeAll", { n: totalCount })}
                 <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />

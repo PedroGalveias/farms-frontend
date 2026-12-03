@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import LanguageProvider from "@/components/i18n/LanguageProvider";
 import {
   useFarmDirectory,
@@ -10,6 +10,7 @@ import {
   DEFAULT_DIRECTORY_PARAMS,
   type DirectoryParams,
 } from "@/lib/directory-params";
+import type { DirectoryFacets } from "@/lib/directory-facets";
 import { LOCATION_STORAGE_KEY } from "@/lib/geolocation";
 import { SEARCH_STATS_STORAGE_KEY } from "@/lib/search-stats";
 import type { Farm } from "@/types/farm";
@@ -20,10 +21,14 @@ const router = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 
+const searchParamsState = vi.hoisted(() => ({ value: "" }));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/",
-  useSearchParams: () => new URLSearchParams(),
+  // What Next's router reports as the current query (it also mirrors native
+  // history writes); tests move it to simulate router-observed URL changes.
+  useSearchParams: () => new URLSearchParams(searchParamsState.value),
 }));
 
 function farm(overrides: Partial<Farm> & Pick<Farm, "id">): Farm {
@@ -76,6 +81,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
   Reflect.deleteProperty(navigator, "geolocation");
   router.refresh.mockClear();
+  searchParamsState.value = "";
 });
 
 describe("useFarmDirectory", () => {
@@ -374,6 +380,338 @@ describe("useFarmDirectory", () => {
         "good",
         "bad",
       ]);
+    });
+  });
+});
+
+// Hoisted fixtures: inline objects would be re-created on every render and
+// loop (facets via mostWanted, params via identity).
+const BE_FARMS: Farm[] = [
+  farm({ id: "be1", name: "Hof Bern 1", canton: "BE" }),
+  farm({ id: "be2", name: "Hof Bern 2", canton: "BE" }),
+];
+const ZH_FARMS: Farm[] = [
+  farm({ id: "zh1", name: "Hof Zürich", canton: "ZH" }),
+];
+const VD_FARMS: Farm[] = [
+  farm({ id: "vd1", name: "VD Hofladen", canton: "VD" }),
+];
+const ALL_FARMS: Farm[] = [...BE_FARMS, ...ZH_FARMS, ...VD_FARMS];
+const BE_MANY: Farm[] = Array.from({ length: 30 }, (_, i) =>
+  farm({ id: `bm${i}`, name: `Bauernhof ${i}`, canton: "BE" }),
+);
+const BE_MANY_COPY: Farm[] = BE_MANY.map((entry) => ({ ...entry }));
+const BE_FARMS_COPY: Farm[] = BE_FARMS.map((entry) => ({ ...entry }));
+const FACETS: DirectoryFacets = {
+  cantons: ["BE", "VD", "ZH"],
+  categories: ["Gemüse"],
+  cantonCounts: { BE: 2, VD: 1, ZH: 1 },
+  categoryCounts: { Gemüse: 4 },
+  total: 4,
+};
+const P_DEFAULTS_COPY: DirectoryParams = { ...DEFAULT_DIRECTORY_PARAMS };
+const P_BE: DirectoryParams = {
+  ...DEFAULT_DIRECTORY_PARAMS,
+  selectedCanton: "BE",
+};
+const P_BE_COPY: DirectoryParams = { ...P_BE };
+const P_BE_B: DirectoryParams = { ...P_BE, searchTerm: "b" };
+const P_BE_B_COPY: DirectoryParams = { ...P_BE_B };
+const P_ZH: DirectoryParams = {
+  ...DEFAULT_DIRECTORY_PARAMS,
+  selectedCanton: "ZH",
+};
+const P_VD: DirectoryParams = {
+  ...DEFAULT_DIRECTORY_PARAMS,
+  selectedCanton: "VD",
+};
+const P_ADOPT: DirectoryParams = {
+  ...DEFAULT_DIRECTORY_PARAMS,
+  selectedCanton: "VD",
+  searchTerm: "Dubois",
+  sortOption: "name",
+};
+
+interface Commit {
+  incomingCanton: string;
+  selectedCanton: string;
+  isUpdating: boolean;
+  searchTerm: string;
+  visibleCount: number;
+}
+
+interface MountProps {
+  farms: Farm[];
+  params: DirectoryParams;
+  narrowed: boolean;
+}
+
+// Records EVERY commit (not just the last render), so a single frame that
+// paints new rows through old filters is caught.
+function mountRecorded(initialProps: MountProps) {
+  const commits: Commit[] = [];
+  const view = renderHook(
+    ({ farms, params, narrowed }: MountProps) => {
+      const directory = useFarmDirectory(farms, params, FACETS, narrowed);
+      useLayoutEffect(() => {
+        if (commits.length > 300) throw new Error("render loop");
+        commits.push({
+          incomingCanton: params.selectedCanton,
+          selectedCanton: directory.selectedCanton,
+          isUpdating: directory.isUpdating,
+          searchTerm: directory.searchTerm,
+          visibleCount: directory.visibleCount,
+        });
+      });
+      return directory;
+    },
+    { wrapper, initialProps },
+  );
+  return { ...view, commits };
+}
+
+const staleAndIdle = (commits: Commit[]) =>
+  commits.filter(
+    (commit) =>
+      commit.incomingCanton !== commit.selectedCanton && !commit.isUpdating,
+  );
+
+describe("server commit reconciliation", () => {
+  let releases: Array<() => void> = [];
+  const settle = async () => {
+    await act(async () => {
+      releases.forEach((release) => release());
+      releases = [];
+    });
+  };
+
+  beforeEach(() => {
+    releases = [];
+    router.replace.mockReset();
+    router.replace.mockImplementation(
+      () => new Promise<void>((resolve) => releases.push(resolve)),
+    );
+    router.refresh.mockReset();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 204 })),
+    );
+  });
+
+  afterEach(() => {
+    router.replace.mockReset();
+  });
+
+  it("adopts every destination filter on an external same-route commit", async () => {
+    const { result, rerender, commits } = mountRecorded({
+      farms: FARMS,
+      params: DEFAULT_DIRECTORY_PARAMS,
+      narrowed: false,
+    });
+    await act(async () => {});
+    act(() => result.current.setSearchTerm("old"));
+    rerender({ farms: FARMS, params: P_ADOPT, narrowed: false });
+    await waitFor(() => expect(result.current.searchTerm).toBe("Dubois"));
+    expect(result.current.selectedCanton).toBe("VD");
+    expect(result.current.effectiveSort).toBe("name");
+    expect(staleAndIdle(commits)).toEqual([]);
+  });
+
+  it("keeps narrowed-directory typing local", async () => {
+    window.history.replaceState(null, "", "/?canton=BE");
+    const { result, commits } = mountRecorded({
+      farms: BE_FARMS,
+      params: P_BE,
+      narrowed: true,
+    });
+    await act(async () => {});
+    router.replace.mockClear();
+    act(() => result.current.setSearchTerm("milk"));
+    act(() => result.current.setSortOption("name"));
+    await act(async () => {});
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(window.location.search).toContain("q=milk");
+    expect(commits.filter((commit) => commit.isUpdating)).toEqual([]);
+  });
+
+  it("(1) adopts an external same-route commit without a stale idle frame", async () => {
+    window.history.replaceState(null, "", "/?canton=BE");
+    const { result, rerender, commits } = mountRecorded({
+      farms: BE_FARMS,
+      params: P_BE,
+      narrowed: true,
+    });
+    await act(async () => {});
+    rerender({ farms: ZH_FARMS, params: P_ZH, narrowed: true });
+    await act(async () => {});
+    expect(staleAndIdle(commits)).toEqual([]);
+    expect(result.current.selectedCanton).toBe("ZH");
+    expect(result.current.visibleFarms.map((f) => f.id)).toEqual(["zh1"]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("(2) a link back to the same server URL discards local-only edits", async () => {
+    window.history.replaceState(null, "", "/");
+    const { result, rerender } = mountRecorded({
+      farms: ALL_FARMS,
+      params: DEFAULT_DIRECTORY_PARAMS,
+      narrowed: false,
+    });
+    await act(async () => {});
+    act(() => result.current.setSearchTerm("zzz"));
+    await act(async () => {});
+    expect(window.location.search).toBe("?q=zzz");
+    rerender({ farms: ALL_FARMS, params: P_DEFAULTS_COPY, narrowed: false });
+    await act(async () => {});
+    expect(result.current.searchTerm).toBe("");
+  });
+
+  it("(3) an owned commit keeps newer local edits", async () => {
+    window.history.replaceState(null, "", "/?canton=BE");
+    const { result, rerender, commits } = mountRecorded({
+      farms: BE_FARMS,
+      params: P_BE,
+      narrowed: true,
+    });
+    await act(async () => {});
+    act(() => result.current.setSelectedCanton("VD"));
+    await act(async () => {});
+    expect(router.replace).toHaveBeenCalledWith("/?canton=VD", {
+      scroll: false,
+    });
+    act(() => result.current.setSearchTerm("vd"));
+    act(() => result.current.setSortOption("name"));
+    rerender({ farms: VD_FARMS, params: P_VD, narrowed: true });
+    await settle();
+    await act(async () => {});
+    expect(result.current.searchTerm).toBe("vd");
+    expect(result.current.effectiveSort).toBe("name");
+    expect(result.current.isUpdating).toBe(false);
+    expect(result.current.visibleFarms.map((f) => f.id)).toEqual(["vd1"]);
+    expect(
+      commits.filter(
+        (commit) =>
+          commit.selectedCanton === "VD" &&
+          commit.incomingCanton === "BE" &&
+          !commit.isUpdating,
+      ),
+    ).toEqual([]);
+  });
+
+  it("(4) an older owned commit stays busy and re-navigates for a newer canton", async () => {
+    window.history.replaceState(null, "", "/?canton=BE");
+    const { result, rerender, commits } = mountRecorded({
+      farms: BE_FARMS,
+      params: P_BE,
+      narrowed: true,
+    });
+    await act(async () => {});
+    act(() => result.current.setSelectedCanton("VD"));
+    await act(async () => {});
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    act(() => result.current.setSelectedCanton("ZH"));
+    await act(async () => {});
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(result.current.isUpdating).toBe(true);
+    rerender({ farms: VD_FARMS, params: P_VD, narrowed: true });
+    await settle();
+    await act(async () => {});
+    expect(staleAndIdle(commits)).toEqual([]);
+    expect(router.replace).toHaveBeenLastCalledWith("/?canton=ZH", {
+      scroll: false,
+    });
+  });
+
+  it("(5) an equal-params owned refresh shows no busy frame and keeps paging", async () => {
+    window.history.replaceState(null, "", "/?canton=BE");
+    const { result, rerender, commits } = mountRecorded({
+      farms: BE_MANY,
+      params: P_BE,
+      narrowed: true,
+    });
+    await act(async () => {});
+    act(() => result.current.loadMore());
+    act(() => result.current.refreshDirectory());
+    await act(async () => {});
+    rerender({ farms: BE_MANY_COPY, params: P_BE_COPY, narrowed: true });
+    await act(async () => {});
+    expect(commits.filter((commit) => commit.isUpdating)).toEqual([]);
+    expect(result.current.visibleCount).toBe(48);
+    expect(result.current.selectedCanton).toBe("BE");
+    expect(result.current.searchTerm).toBe("");
+  });
+
+  it("(6) a refresh commit does not clobber typing made during the refresh", async () => {
+    window.history.replaceState(null, "", "/?canton=BE&q=b");
+    const { result, rerender } = mountRecorded({
+      farms: BE_FARMS,
+      params: P_BE_B,
+      narrowed: true,
+    });
+    await act(async () => {});
+    act(() => result.current.refreshDirectory());
+    act(() => result.current.setSearchTerm("bern"));
+    rerender({ farms: BE_FARMS_COPY, params: P_BE_B_COPY, narrowed: true });
+    await act(async () => {});
+    expect(result.current.searchTerm).toBe("bern");
+  });
+
+  describe("same-payload URL changes (cached RSC)", () => {
+    // The router reports a new query but the payload, and so the initialParams
+    // object, is reused from cache.
+    async function routerReports(
+      rerender: (props: MountProps) => void,
+      query: string,
+    ) {
+      searchParamsState.value = query;
+      rerender({
+        farms: ALL_FARMS,
+        params: DEFAULT_DIRECTORY_PARAMS,
+        narrowed: false,
+      });
+      await act(async () => {});
+    }
+
+    it("adopts a link to '/' served from cache after a local search", async () => {
+      window.history.replaceState(null, "", "/");
+      const { result, rerender } = mountRecorded({
+        farms: ALL_FARMS,
+        params: DEFAULT_DIRECTORY_PARAMS,
+        narrowed: false,
+      });
+      await act(async () => {});
+      act(() => result.current.setSearchTerm("Berghof"));
+      await act(async () => {});
+      expect(window.location.search).toBe("?q=Berghof");
+      // Next mirrors our own native history write: not an external change.
+      await routerReports(rerender, "q=Berghof");
+      expect(result.current.searchTerm).toBe("Berghof");
+
+      // The Link navigates to "/" and reuses the cached payload.
+      window.history.pushState(null, "", "/");
+      await routerReports(rerender, "");
+      expect(result.current.searchTerm).toBe("");
+      expect(result.current.visibleFarms).toHaveLength(ALL_FARMS.length);
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("ignores a stale echo of an earlier own write while typing", async () => {
+      window.history.replaceState(null, "", "/");
+      const { result, rerender } = mountRecorded({
+        farms: ALL_FARMS,
+        params: DEFAULT_DIRECTORY_PARAMS,
+        narrowed: false,
+      });
+      await act(async () => {});
+      act(() => result.current.setSearchTerm("Ber"));
+      await act(async () => {});
+      act(() => result.current.setSearchTerm("Berg"));
+      await act(async () => {});
+      expect(window.location.search).toBe("?q=Berg");
+      // The router catches up late with the earlier write.
+      await routerReports(rerender, "q=Ber");
+      expect(result.current.searchTerm).toBe("Berg");
+      expect(window.location.search).toBe("?q=Berg");
     });
   });
 });

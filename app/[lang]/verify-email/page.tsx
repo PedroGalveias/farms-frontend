@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "@/components/i18n/LocalizedLink";
 import { CheckCircle2, LoaderCircle, MailX } from "lucide-react";
-import { useT } from "@/components/i18n/LanguageProvider";
+import { localizeHref } from "@/lib/i18n-core";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
 import LetterToFarm from "@/components/auth/LetterToFarm";
 
@@ -13,7 +14,7 @@ type Status = "idle" | "pending" | "success" | "error" | "missing";
 const REDIRECT_SECONDS = 5;
 
 export default function VerifyEmailPage() {
-  const t = useT();
+  const { t, locale } = useLanguage();
   const router = useRouter();
   const { openAuth } = useAuth();
   const [token, setToken] = useState<string | null>(null);
@@ -26,8 +27,8 @@ export default function VerifyEmailPage() {
   // client-side navigation.
   const goToLogin = useCallback(() => {
     openAuth("login");
-    router.push("/");
-  }, [openAuth, router]);
+    router.push(localizeHref("/", locale));
+  }, [openAuth, router, locale]);
 
   // Read the token from the URL once, then strip it so it never lingers in
   // history or leaks via the Referer header on outbound navigations.

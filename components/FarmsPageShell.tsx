@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AlertTriangle } from "lucide-react";
 import CreateFarmDialog from "@/components/CreateFarmDialog";
 import DirectoryToolbar from "@/components/DirectoryToolbar";
@@ -17,15 +23,16 @@ import HomeHero from "@/components/home/HomeHero";
 import { useFarmDirectory } from "@/components/home/useFarmDirectory";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useT } from "@/components/i18n/LanguageProvider";
-import { usePersonalization } from "@/components/personalization/PersonalizationProvider";
+import { usePersonalizationActions } from "@/components/personalization/PersonalizationProvider";
 import RecentlyViewedStrip from "@/components/personalization/RecentlyViewedStrip";
-import { writeCachedFarms } from "@/lib/offline-farms";
+import { FARM_CACHE_STORAGE_KEY } from "@/lib/offline-farms";
 import type { DirectoryFacets } from "@/lib/directory-facets";
 import { runViewTransition } from "@/lib/view-transitions";
 import type { DirectoryParams } from "@/lib/directory-params";
 import type { Farm, ServiceStatus } from "@/types/farm";
 
 interface FarmsPageShellProps {
+  month?: number;
   initialFarms: Farm[];
   /**
    * Filters parsed from the request's query string on the server, so the very
@@ -57,6 +64,7 @@ function subscribeToDesktopQuery(callback: () => void) {
 }
 
 export default function FarmsPageShell({
+  month,
   initialFarms,
   initialParams,
   initialFacets,
@@ -65,7 +73,7 @@ export default function FarmsPageShell({
   serviceStatus,
 }: FarmsPageShellProps) {
   const t = useT();
-  const { recordView } = usePersonalization();
+  const { recordView } = usePersonalizationActions();
   const { user, openAuth } = useAuth();
   const directory = useFarmDirectory(
     initialFarms,
@@ -76,6 +84,12 @@ export default function FarmsPageShell({
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [activeFarm, setActiveFarm] = useState<Farm | null>(null);
+  // Read by openFarm so opening/closing a farm keeps its identity stable and
+  // the memoized DirectoryResults does not re-render.
+  const activeFarmRef = useRef<Farm | null>(null);
+  useEffect(() => {
+    activeFarmRef.current = activeFarm;
+  }, [activeFarm]);
   // Farm whose long-press quick-actions sheet is open (touch).
   const [quickActionsFarm, setQuickActionsFarm] = useState<Farm | null>(null);
 
@@ -91,45 +105,49 @@ export default function FarmsPageShell({
   );
 
   useEffect(() => {
-    // Never cache a filtered list under the "every farm there is" key. The
-    // offline directory is read when the backend is unreachable, and writing a
-    // canton-filtered subset here would shrink it to whatever the visitor last
-    // filtered by — the same corruption /saved had before #191 split its key.
-    if (isNarrowed) {
-      return;
+    // Retire the old write-only directory snapshot; saved farms use their own key.
+    try {
+      window.localStorage.removeItem(FARM_CACHE_STORAGE_KEY);
+    } catch {
+      /* unavailable */
     }
-    writeCachedFarms(initialFarms);
-  }, [initialFarms, isNarrowed]);
+  }, []);
 
   // Adding a farm requires an account: open the create dialog when signed in,
   // otherwise prompt login with a contextual notice.
-  const requestAddFarm = () => {
+  const requestAddFarm = useCallback(() => {
     if (user) {
       setIsCreateDialogOpen(true);
     } else {
       openAuth("login", "auth_login_required");
     }
-  };
+  }, [user, openAuth]);
 
   // Opening a farm (sheet) also records it in the recently-viewed history. When
   // a source card is given, the open runs inside a View Transition so the card
   // morphs into the sheet.
-  const openFarm = (farm: Farm, sourceEl?: HTMLElement | null) => {
-    recordView(farm.id);
-    // The desktop DOCK never opens inside a View Transition: while a VT runs,
-    // the live DOM hides behind the old/new snapshots for its full duration,
-    // which read as the panel mounting fully transparent and only "rendering"
-    // half a second later. The dock has its own qs-dock-in slide; the morph
-    // is for the mobile modal sheet.
-    if (isDesktop) {
-      setActiveFarm(farm);
-      return;
-    }
-    // Only morph from the card on the FIRST open — the detail sheet keeps
-    // `qs-farm` while mounted, so morphing again while it's open (switching
-    // farms, e.g. from the docked panel) would duplicate the name and abort.
-    runViewTransition(() => setActiveFarm(farm), activeFarm ? null : sourceEl);
-  };
+  const openFarm = useCallback(
+    (farm: Farm, sourceEl?: HTMLElement | null) => {
+      recordView(farm.id);
+      // The desktop DOCK never opens inside a View Transition: while a VT runs,
+      // the live DOM hides behind the old/new snapshots for its full duration,
+      // which read as the panel mounting fully transparent and only "rendering"
+      // half a second later. The dock has its own qs-dock-in slide; the morph
+      // is for the mobile modal sheet.
+      if (isDesktop) {
+        setActiveFarm(farm);
+        return;
+      }
+      // Only morph from the card on the FIRST open — the detail sheet keeps
+      // `qs-farm` while mounted, so morphing again while it's open (switching
+      // farms, e.g. from the docked panel) would duplicate the name and abort.
+      runViewTransition(
+        () => setActiveFarm(farm),
+        activeFarmRef.current ? null : sourceEl,
+      );
+    },
+    [recordView, isDesktop],
+  );
 
   const handleFarmCreated = () => {
     setIsCreateDialogOpen(false);
@@ -169,6 +187,7 @@ export default function FarmsPageShell({
           {/* ---------- Editorial hero ---------- */}
           <section className="relative pt-10 sm:pt-14">
             <HomeHero
+              month={month}
               cantonCount={directory.cantonOptions.length}
               farmCount={directory.directoryFarmCount}
               farms={initialFarms}
@@ -266,13 +285,16 @@ export default function FarmsPageShell({
           ) : null}
 
           <DirectoryResults
+            isUpdating={directory.isUpdating}
+            dataComplete={loadError === null}
+            onRetry={directory.refreshDirectory}
             distanceByFarmId={directory.distanceByFarmId}
             onAddFarm={requestAddFarm}
             onLoadMore={directory.loadMore}
             onLongPressFarm={setQuickActionsFarm}
             onOpenFarm={openFarm}
             onResetFilters={directory.resetFilters}
-            totalFarmCount={initialFarms.length}
+            totalFarmCount={directory.directoryFarmCount}
             viewMode={directory.viewMode}
             visibleCount={directory.visibleCount}
             visibleFarms={directory.visibleFarms}

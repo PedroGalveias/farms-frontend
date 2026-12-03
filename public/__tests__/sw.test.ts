@@ -25,6 +25,45 @@ function navigationRequest(url: string) {
   return request;
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+const IMMUTABLE = "public, max-age=31536000, immutable";
+
+// Like dispatchFetch, but returns the un-awaited response promise so tests can
+// observe ordering against Cache Storage and lifetime promises.
+function dispatchFetchRaw(request: Request) {
+  let responsePromise: Promise<Response> | undefined;
+  const lifetimePromises: Promise<unknown>[] = [];
+  const respondWith = vi.fn((promise: Promise<Response>) => {
+    responsePromise = promise;
+  });
+  const waitUntil = vi.fn((promise: Promise<unknown>) => {
+    lifetimePromises.push(promise);
+  });
+  const event = { request, respondWith, waitUntil };
+
+  listeners.get("fetch")?.(event as never);
+  // Captured before any await: lifetime registration must be synchronous.
+  const waitUntilCallsDuringDispatch = waitUntil.mock.calls.length;
+
+  if (!responsePromise) {
+    throw new Error("Service worker did not respond to fetch event");
+  }
+
+  return {
+    event,
+    responsePromise,
+    settle: () => Promise.all(lifetimePromises),
+    waitUntilCallsDuringDispatch,
+  };
+}
+
 async function dispatchFetch(request: Request) {
   let responsePromise: Promise<Response> | undefined;
   const lifetimePromises: Promise<unknown>[] = [];
@@ -100,29 +139,151 @@ describe("service worker asset caching", () => {
     expect(cache.put).not.toHaveBeenCalled();
   });
 
-  it("returns a cached asset immediately and refreshes it in the background", async () => {
-    const cached = new Response("cached");
-    cachesMock.match.mockResolvedValue(cached);
-    let resolveFetch: (response: Response) => void;
-    vi.mocked(fetch).mockReturnValue(
-      new Promise<Response>((resolve) => {
-        resolveFetch = resolve;
-      }),
+  it("serves an immutable asset without fetching or writing again", async () => {
+    cachesMock.match.mockResolvedValue(
+      new Response("cached", { headers: { "Cache-Control": IMMUTABLE } }),
+    );
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/x.js"),
+    );
+    await expect(response.text()).resolves.toBe("cached");
+    await settle();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it("revalidates a cached /_next/static asset that is not marked immutable", async () => {
+    cachesMock.match.mockResolvedValue(new Response("cached"));
+    vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
+
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/x.js"),
     );
 
-    const request = new Request("https://farms.test/_next/static/chunk.js");
-    const { event, response, settle } = await dispatchFetch(request);
-
-    expect(event.waitUntil).toHaveBeenCalledTimes(1);
     await expect(response.text()).resolves.toBe("cached");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(cache.put).toHaveBeenCalledTimes(1);
+    await expect((cache.put.mock.calls[0][1] as Response).text()).resolves.toBe(
+      "fresh",
+    );
+  });
+
+  it.each([
+    ["without headers", undefined],
+    ["with a max-age header", { "Cache-Control": "public, max-age=3600" }],
+  ])(
+    "serves a cached public asset %s and revalidates it",
+    async (_label, headers) => {
+      cachesMock.match.mockResolvedValue(new Response("cached", { headers }));
+      vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
+
+      const { response, settle } = await dispatchFetch(
+        new Request("https://farms.test/icon.svg"),
+      );
+
+      await expect(response.text()).resolves.toBe("cached");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await settle();
+      expect(cache.put).toHaveBeenCalledTimes(1);
+      await expect(
+        (cache.put.mock.calls[0][1] as Response).text(),
+      ).resolves.toBe("fresh");
+    },
+  );
+
+  it("does not trust `immutable` outside /_next/static", async () => {
+    cachesMock.match.mockResolvedValue(
+      new Response("cached", { headers: { "Cache-Control": IMMUTABLE } }),
+    );
+    vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
+
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/icon.svg"),
+    );
+
+    await expect(response.text()).resolves.toBe("cached");
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("still serves a cache hit when revalidation fails", async () => {
+    cachesMock.match.mockResolvedValue(new Response("cached"));
+    vi.mocked(fetch).mockRejectedValue(new TypeError("offline"));
+
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/icon.svg"),
+    );
+
+    await expect(response.text()).resolves.toBe("cached");
+    await expect(settle()).resolves.toBeDefined();
+    expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it("treats a failed caches.match as a miss", async () => {
+    cachesMock.match.mockRejectedValue(new Error("storage unavailable"));
+    vi.mocked(fetch).mockResolvedValue(new Response("net"));
+
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/x.js"),
+    );
+
+    await expect(response.text()).resolves.toBe("net");
+    await settle();
+  });
+
+  it("returns the network response when cache.put hits the quota", async () => {
+    cache.put.mockRejectedValue(new DOMException("q", "QuotaExceededError"));
+    vi.mocked(fetch).mockResolvedValue(new Response("net"));
+
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/x.js"),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe("net");
+    await expect(settle()).resolves.toBeDefined();
+  });
+
+  it("returns the network response when eviction fails", async () => {
+    cache.keys.mockRejectedValue(new Error("keys failed"));
+    vi.mocked(fetch).mockResolvedValue(new Response("net"));
+
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/x.js"),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe("net");
+    await expect(settle()).resolves.toBeDefined();
+  });
+
+  it("answers a miss without waiting on caches.open", async () => {
+    const open = deferred<typeof cache>();
+    cachesMock.open.mockReturnValue(open.promise);
+    vi.mocked(fetch).mockResolvedValue(new Response("net"));
+
+    const { responsePromise, settle } = dispatchFetchRaw(
+      new Request("https://farms.test/_next/static/x.js"),
+    );
+
+    const response = await responsePromise;
+    await expect(response.text()).resolves.toBe("net");
     expect(cache.put).not.toHaveBeenCalled();
 
-    resolveFetch!(new Response("fresh"));
+    open.resolve(cache);
     await settle();
+    expect(cache.put).toHaveBeenCalledTimes(1);
+  });
 
-    expect(cache.put).toHaveBeenCalledWith(request, expect.any(Response));
-    const cachedResponse = vi.mocked(cache.put).mock.calls[0][1];
-    await expect(cachedResponse.text()).resolves.toBe("fresh");
+  it("registers the asset lifetime synchronously during dispatch", () => {
+    vi.mocked(fetch).mockResolvedValue(new Response("net"));
+
+    const { waitUntilCallsDuringDispatch } = dispatchFetchRaw(
+      new Request("https://farms.test/_next/static/x.js"),
+    );
+
+    expect(waitUntilCallsDuringDispatch).toBe(1);
   });
 
   it("evicts the oldest dynamic entries once the cache is bounded", async () => {
@@ -141,6 +302,32 @@ describe("service worker asset caching", () => {
     expect(cache.delete).toHaveBeenCalledTimes(2);
     expect(cache.delete).toHaveBeenNthCalledWith(1, cachedRequests[0]);
     expect(cache.delete).toHaveBeenNthCalledWith(2, cachedRequests[1]);
+  });
+});
+
+describe("service worker clones before the page consumes the body", () => {
+  it.each([
+    ["navigation", () => navigationRequest("https://farms.test/de/directory")],
+    ["/api/farms", () => new Request("https://farms.test/api/farms?page=1")],
+    ["asset miss", () => new Request("https://farms.test/_next/static/x.js")],
+  ])("caches the full %s body", async (_label, makeRequest) => {
+    const body = "full body ".repeat(50);
+    const open = deferred<typeof cache>();
+    cachesMock.open.mockReturnValue(open.promise);
+    vi.mocked(fetch).mockResolvedValue(new Response(body));
+
+    const { responsePromise, settle } = dispatchFetchRaw(makeRequest());
+
+    const response = await responsePromise;
+    await expect(response.text()).resolves.toBe(body);
+
+    open.resolve(cache);
+    await settle();
+
+    expect(cache.put).toHaveBeenCalledTimes(1);
+    await expect((cache.put.mock.calls[0][1] as Response).text()).resolves.toBe(
+      body,
+    );
   });
 });
 

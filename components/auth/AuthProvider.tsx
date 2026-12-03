@@ -6,11 +6,16 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { AuthUser } from "@/lib/auth";
-import AuthModal, { type AuthMode } from "@/components/auth/AuthModal";
+import { isAuthUser, type AuthUser } from "@/lib/auth";
+import AuthModal, {
+  type AuthMode,
+  type LoginResult,
+} from "@/components/auth/AuthModal";
+import { runSessionMutation } from "@/lib/session-mutations";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -25,6 +30,12 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** How long to wait before re-checking a session the backend couldn't answer. */
+export const SESSION_RETRY_DELAY_MS = 4000;
+
+/** Upper bound for a login or logout request before its outcome is re-checked. */
+export const SESSION_MUTATION_TIMEOUT_MS = 15_000;
+
 export default function AuthProvider({
   children,
 }: {
@@ -36,41 +47,77 @@ export default function AuthProvider({
   const [mode, setMode] = useState<AuthMode | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
-      const data = (await res.json()) as { user: AuthUser | null };
-      setUser(data.user ?? null);
-    } catch {
-      // Leave the last known state if the check fails.
-    } finally {
-      setLoading(false);
+  // /me results are applied only if no newer check or committed mutation
+  // happened. Mutations are serialized by `runSessionMutation` and commit
+  // inside it. Ordering is per tab. Concurrent login/logout in different tabs
+  // of the same browser keeps the pre-existing last-response-wins cookie
+  // behaviour, and other tabs do not update until their next session check.
+  const generationRef = useRef(0);
+  const mountedRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const beginGeneration = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
     }
+    generationRef.current += 1;
+    return generationRef.current;
+  }, []);
+
+  const checkSession = useCallback(
+    async (generation: number): Promise<"applied" | "failed" | "stale"> => {
+      let outcome: "applied" | "failed" = "failed";
+      let nextUser: AuthUser | null = null;
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        // A non-OK answer (503 while the backend is cold) means "could not
+        // check", so keep the last known state instead of signing out.
+        if (res.ok) {
+          const data = (await res.json()) as { user?: unknown };
+          if (data.user === null || isAuthUser(data.user)) {
+            nextUser = data.user;
+            outcome = "applied";
+          }
+        }
+      } catch {
+        // Network failure: keep the last known state.
+      }
+      if (generation !== generationRef.current) return "stale";
+      if (outcome === "applied") setUser(nextUser);
+      setLoading(false);
+      return outcome;
+    },
+    [],
+  );
+
+  const refresh = useCallback(async () => {
+    const outcome = await checkSession(beginGeneration());
+    if (outcome === "stale") return;
     // Refresh server-rendered content in case any of it depends on the session.
     router.refresh();
-  }, [router]);
+  }, [beginGeneration, checkSession, router]);
 
   // Hydrate the session once on mount (keeps every route statically rendered;
   // the alternative — reading cookies in the root layout — would force the
-  // whole app dynamic).
+  // whole app dynamic). One bounded retry covers a backend that is still
+  // waking up; any later session action cancels it.
   useEffect(() => {
-    let active = true;
-    const hydrate = async () => {
-      try {
-        const res = await fetch("/api/auth/me", { cache: "no-store" });
-        const data = (await res.json()) as { user: AuthUser | null };
-        if (active) setUser(data.user ?? null);
-      } catch {
-        // Treat a failed check as logged-out (state already defaults to null).
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void hydrate();
+    mountedRef.current = true;
+    const generation = beginGeneration();
+    void checkSession(generation).then((outcome) => {
+      if (outcome !== "failed" || generation !== generationRef.current) return;
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        if (generation === generationRef.current) void checkSession(generation);
+      }, SESSION_RETRY_DELAY_MS);
+    });
     return () => {
-      active = false;
+      // Invalidate anything still in flight and drop the pending retry.
+      mountedRef.current = false;
+      beginGeneration();
     };
-  }, []);
+  }, [beginGeneration, checkSession]);
 
   const openAuth = useCallback(
     (nextMode: AuthMode = "login", notice?: string) => {
@@ -85,15 +132,97 @@ export default function AuthProvider({
     setNoticeKey(null);
   }, []);
 
+  // Applies a mutation's result. Called only inside a runSessionMutation
+  // callback, synchronously after the response is processed; this is the only
+  // place a mutation bumps the generation. Not generation-gated, only
+  // mount-gated.
+  const commit = useCallback(
+    (next: AuthUser | null): boolean => {
+      if (!mountedRef.current) return false;
+      beginGeneration();
+      setUser(next);
+      setLoading(false);
+      return true;
+    },
+    [beginGeneration],
+  );
+
+  // Re-checks /me when a mutation's outcome is unknown. Runs outside the FIFO.
+  const verify = useCallback(async (): Promise<void> => {
+    if (!mountedRef.current) return;
+    await checkSession(beginGeneration());
+  }, [beginGeneration, checkSession]);
+
   const logout = useCallback(async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // Cookie is cleared best-effort by the handler; drop local state anyway.
-    }
-    setUser(null);
-    router.refresh();
-  }, [router]);
+    const outcome = await runSessionMutation(async () => {
+      // Start the budget when this request is sent, not while it waits in
+      // the queue behind another mutation.
+      const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
+      try {
+        await fetch("/api/auth/logout", { method: "POST", signal });
+      } catch {
+        return "unknown" as const; // response never processed; cookie state unknown
+      }
+      // Any HTTP status: the route always clears the cookie.
+      return commit(null) ? ("committed" as const) : ("unmounted" as const);
+    });
+    if (outcome === "committed") router.refresh();
+    else if (outcome === "unknown") await verify();
+  }, [commit, router, verify]);
+
+  const login = useCallback(
+    async (credentials: {
+      email: string;
+      password: string;
+    }): Promise<LoginResult> => {
+      const { result, committed } = await runSessionMutation(async () => {
+        const signal = AbortSignal.timeout(SESSION_MUTATION_TIMEOUT_MS);
+        let res: Response;
+        try {
+          res = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(credentials),
+            signal,
+          });
+        } catch {
+          return {
+            result: { ok: false, status: null } as LoginResult,
+            committed: false,
+          };
+        }
+        if (!res.ok) {
+          return {
+            result: { ok: false, status: res.status } as LoginResult,
+            committed: false,
+          };
+        }
+        const body: unknown = await res.json().catch(() => null);
+        return {
+          result: { ok: true } as LoginResult,
+          committed: isAuthUser(body) && commit(body),
+        };
+      });
+      // Re-check who we are only when the session may have changed without us
+      // knowing: an unreadable success body, a network error/timeout, or a 5xx
+      // (the backend may fail after renewing the session). A 4xx is a rejected
+      // login that the backend answers before touching the session, so the
+      // visitor sees "wrong password" at once instead of after a /me round
+      // trip that can take seconds on a cold backend.
+      const rejected =
+        !result.ok &&
+        result.status !== null &&
+        result.status >= 400 &&
+        result.status < 500;
+      if (!committed && !rejected) await verify();
+      if (result.ok && mountedRef.current) {
+        router.refresh();
+        closeAuth();
+      }
+      return result;
+    },
+    [closeAuth, commit, router, verify],
+  );
 
   // Open the login modal when arriving with ?auth=login (e.g. after verifying
   // an email), then strip the param so a reload doesn't reopen it.
@@ -125,18 +254,7 @@ export default function AuthProvider({
         noticeKey={noticeKey}
         onClose={closeAuth}
         onSwitch={(next) => setMode(next)}
-        onAuthenticated={async (loggedInUser) => {
-          if (loggedInUser) {
-            // The login response already told us who we are — set it directly
-            // and skip the extra /me round-trip.
-            setUser(loggedInUser);
-            setLoading(false);
-            router.refresh();
-          } else {
-            await refresh();
-          }
-          closeAuth();
-        }}
+        onLogin={login}
       />
     </AuthContext.Provider>
   );

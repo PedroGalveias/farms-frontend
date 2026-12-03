@@ -14,7 +14,8 @@ import {
   readRecentSearches,
 } from "@/lib/recent-searches";
 import { haptic } from "@/lib/haptics";
-import { useT } from "@/components/i18n/LanguageProvider";
+import { localizeHref } from "@/lib/i18n-core";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 
 interface DirectorySearchBoxProps {
   value: string;
@@ -45,7 +46,7 @@ export default function DirectorySearchBox({
   onSelectCanton,
   inputRef,
 }: DirectorySearchBoxProps) {
-  const t = useT();
+  const { t, locale } = useLanguage();
   const router = useRouter();
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -88,7 +89,9 @@ export default function DirectorySearchBox({
     remember(value);
     setOpen(false);
     if (suggestion.type === "farm") {
-      router.push(`/farm/${encodeURIComponent(suggestion.id)}`);
+      router.push(
+        localizeHref(`/farm/${encodeURIComponent(suggestion.id)}`, locale),
+      );
     } else if (suggestion.type === "category") {
       onSelectCategory(suggestion.id);
     } else {

@@ -13,7 +13,13 @@ import { ArrowLeft } from "lucide-react";
  * therefore renders outside the [lang] layout, with no LanguageProvider above
  * it. Callers inside the layout pass a translated string.
  */
-export default function GoBackButton({ label }: { label: string }) {
+export default function GoBackButton({
+  label,
+  fallbackHref = "/",
+}: {
+  label: string;
+  fallbackHref?: string;
+}) {
   const router = useRouter();
 
   return (
@@ -23,7 +29,7 @@ export default function GoBackButton({ label }: { label: string }) {
         if (window.history.length > 1) {
           router.back();
         } else {
-          router.push("/");
+          router.push(fallbackHref);
         }
       }}
       type="button"

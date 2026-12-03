@@ -325,6 +325,7 @@ export const de: Dict = {
   results_loadMore: "Mehr laden",
   results_left: "noch {n}",
   empty_noneAvailable: "Noch keine Höfe verfügbar.",
+  directory_updating: "Ergebnisse werden aktualisiert…",
   empty_noneMatch: "Keine Höfe entsprechen den aktuellen Filtern.",
   empty_noneAvailableSub:
     "Hofdaten sind momentan nicht verfügbar. Schau bald wieder vorbei oder füge den ersten Hof hinzu.",
@@ -478,6 +479,8 @@ export const de: Dict = {
   qs_none_any: "Derzeit führt kein Hof diese Produkte.",
   qs_match_any_instead: "Stattdessen beliebige",
   qs_clear_selection: "Auswahl löschen ({n})",
+  qs_selection_limit:
+    "Du kannst bis zu {n} Produkte auswählen. Entferne eines, um ein weiteres hinzuzufügen.",
   qs_sr_none: "Keine Produkte ausgewählt.",
   qs_sr_matches_one: "{n} Hof passt zu deiner Auswahl.",
   qs_sr_matches_many: "{n} Höfe passen zu deiner Auswahl.",
@@ -518,6 +521,8 @@ export const de: Dict = {
   create_submit: "Hof erstellen",
   create_saving: "Hof wird gespeichert",
   create_error: "Der Hof kann derzeit nicht erstellt werden.",
+  create_timeout:
+    "Der Hofdienst hat nicht rechtzeitig geantwortet, daher können wir nicht bestätigen, ob dein Hof gespeichert wurde. Es kann einige Minuten dauern, bis er im Verzeichnis erscheint. Wenn du es erneut versuchst, sende die Angaben unverändert ab.",
   form_err_name: "Gib einen Hofnamen ein.",
   form_err_address: "Gib eine Adresse ein.",
   form_err_canton_required: "Wähle einen Kanton.",

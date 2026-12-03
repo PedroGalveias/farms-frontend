@@ -327,6 +327,7 @@ export const fr: Dict = {
   results_loadMore: "Charger plus",
   results_left: "encore {n}",
   empty_noneAvailable: "Aucune ferme disponible pour l'instant.",
+  directory_updating: "Mise à jour des résultats…",
   empty_noneMatch: "Aucune ferme ne correspond aux filtres actuels.",
   empty_noneAvailableSub:
     "Les données des fermes sont momentanément indisponibles. Revenez bientôt, ou ajoutez la première ferme.",
@@ -481,6 +482,8 @@ export const fr: Dict = {
   qs_none_any: "Aucune ferme ne propose ces produits pour l'instant.",
   qs_match_any_instead: "Passer à « n'importe lequel »",
   qs_clear_selection: "Effacer la sélection ({n})",
+  qs_selection_limit:
+    "Vous pouvez choisir jusqu'à {n} produits. Retirez-en un pour en ajouter un autre.",
   qs_sr_none: "Aucun produit sélectionné.",
   qs_sr_matches_one: "{n} ferme correspond à votre sélection.",
   qs_sr_matches_many: "{n} fermes correspondent à votre sélection.",
@@ -520,6 +523,8 @@ export const fr: Dict = {
   create_submit: "Créer la ferme",
   create_saving: "Enregistrement de la ferme",
   create_error: "Impossible de créer la ferme pour le moment.",
+  create_timeout:
+    "Le service des fermes n’a pas répondu à temps : nous ne pouvons pas confirmer que votre ferme a été enregistrée. Elle peut mettre quelques minutes à apparaître dans le répertoire. Si vous réessayez, envoyez les mêmes informations sans les modifier.",
   form_err_name: "Saisissez un nom de ferme.",
   form_err_address: "Saisissez une adresse.",
   form_err_canton_required: "Choisissez un canton.",

@@ -2,12 +2,11 @@ import QuickSearchExperience from "@/components/quick-search/QuickSearchExperien
 import {
   FarmsApiError,
   getFarmsSnapshot,
-  getFarmsHealth,
   getFarmTaxonomy,
 } from "@/lib/farms-service";
 import { toQuickSearchFarm } from "@/lib/directory";
 import { DEFAULT_LOCALE, isLocale, translate } from "@/lib/i18n";
-import type { ServiceStatus } from "@/types/farm";
+import { serviceStatusFor } from "@/lib/service-status";
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof FarmsApiError) {
@@ -28,8 +27,7 @@ export default async function QuickSearchPage({
 }) {
   const { lang } = await params;
   const locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
-  const [healthResult, farmsResult, taxonomyResult] = await Promise.allSettled([
-    getFarmsHealth(),
+  const [farmsResult, taxonomyResult] = await Promise.allSettled([
     getFarmsSnapshot(locale),
     getFarmTaxonomy(locale),
   ]);
@@ -47,13 +45,7 @@ export default async function QuickSearchPage({
         ? null
         : translate(locale, "data_partial");
 
-  let serviceStatus: ServiceStatus = "online";
-
-  if (healthResult.status === "rejected" || !healthResult.value) {
-    serviceStatus = "offline";
-  } else if (loadError) {
-    serviceStatus = "degraded";
-  }
+  const serviceStatus = serviceStatusFor(farmsResult);
 
   return (
     <QuickSearchExperience

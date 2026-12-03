@@ -11,6 +11,7 @@ import {
   groupCantonsByRegion,
   isValidCantonCode,
   splitCoordinates,
+  zurichMonthIndex,
 } from "@/lib/farms";
 import type { Farm } from "@/types/farm";
 
@@ -177,3 +178,27 @@ describe("canton/region helpers", () => {
     expect(keys).toHaveLength(7);
   });
 });
+
+it.each(["UTC", "America/Los_Angeles"])(
+  "formats dates and months in Zurich when the host timezone is %s",
+  (timeZone) => {
+    const previous = process.env.TZ;
+    process.env.TZ = timeZone;
+    try {
+      const instant = new Date("2026-05-31T22:30:00Z");
+      // Precondition: the host zone really changed (Zurich would say 1 Jun).
+      expect(
+        new Intl.DateTimeFormat("en-CH", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(instant),
+      ).toBe("31 May 2026");
+      expect(formatFarmDate("2026-05-31T22:30:00Z", "en")).toBe("1 Jun 2026");
+      expect(zurichMonthIndex(instant)).toBe(5);
+    } finally {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    }
+  },
+);

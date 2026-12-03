@@ -57,13 +57,17 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 403 });
   }
 
-  let body: VitalPayload;
+  let parsed: unknown;
   try {
-    body = (await request.json()) as VitalPayload;
+    parsed = await request.json();
   } catch {
     return new NextResponse(null, { status: 204 });
   }
 
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return new NextResponse(null, { status: 400 });
+  }
+  const body = parsed as VitalPayload;
   const name = typeof body.name === "string" ? body.name : "";
   if (
     ALLOWED_METRICS.has(name) &&

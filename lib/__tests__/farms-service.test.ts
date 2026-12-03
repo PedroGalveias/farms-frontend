@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cacheLife } from "next/cache";
 import {
   canonicalizeFarmsQuery,
+  createFarm,
   FarmsApiError,
   getFarmById,
   getFarmFacets,
@@ -738,5 +739,116 @@ describe("getFarmById", () => {
 
     expect(farm?.products?.[0].status).toBe("AVAILABLE");
     expect(farm?.categories).toEqual(["Früchte", "Milchprodukte"]);
+  });
+});
+
+it("shares list requests across locales while detail and taxonomy stay localized", async () => {
+  // The current list contract carries canonical fields, independent of lang.
+  // Restore locale-keyed lists if that backend contract starts translating rows.
+  const spy = mockFetchSequence(jsonResponse([]));
+  await getFarms("de");
+  expect(new URL(String(spy.mock.calls[0][0])).searchParams.get("lang")).toBe(
+    "en",
+  );
+});
+
+describe("createFarm", () => {
+  const PAYLOAD = {
+    name: "Hof Sonnenberg",
+    address: "Dorfstrasse 1, 8000 Zürich",
+    canton: "ZH",
+    coordinates: "47.37,8.54",
+    categories: ["vegetables"],
+    products: ["carrots"],
+    idempotency_key: "0b6f3c1e-8d2a-4f6b-9c1d-2e3f4a5b6c7d",
+  };
+
+  function erroringBody(error: unknown) {
+    return new ReadableStream({
+      pull(controller) {
+        controller.error(error);
+      },
+    });
+  }
+
+  async function rejection(promise: Promise<unknown>): Promise<unknown> {
+    try {
+      await promise;
+    } catch (error) {
+      return error;
+    }
+    throw new Error("expected createFarm to reject");
+  }
+
+  it("maps a fetch that times out to a 504", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new DOMException("x", "TimeoutError"),
+    );
+
+    const error = await rejection(createFarm(PAYLOAD));
+    expect(error).toBeInstanceOf(FarmsApiError);
+    expect((error as FarmsApiError).status).toBe(504);
+  });
+
+  it("maps a timeout while reading the error body to a 504", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(erroringBody(new DOMException("t", "TimeoutError")), {
+        status: 500,
+      }),
+    );
+
+    const error = await rejection(createFarm(PAYLOAD));
+    expect(error).toBeInstanceOf(FarmsApiError);
+    expect((error as FarmsApiError).status).toBe(504);
+  });
+
+  it("maps a generic abort to a 504 when the timeout signal fired", async () => {
+    const controller = new AbortController();
+    controller.abort(new DOMException("timed out", "TimeoutError"));
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(erroringBody(new DOMException("a", "AbortError")), {
+        status: 500,
+      }),
+    );
+
+    const error = await rejection(createFarm(PAYLOAD));
+    expect(error).toBeInstanceOf(FarmsApiError);
+    expect((error as FarmsApiError).status).toBe(504);
+  });
+
+  it("rethrows a non-timeout body error unchanged", async () => {
+    const failure = new TypeError("network dropped");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(erroringBody(failure), { status: 500 }),
+    );
+
+    const error = await rejection(createFarm(PAYLOAD));
+    expect(error).toBe(failure);
+  });
+
+  it("relays a backend error status and message", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("bad", { status: 422 }),
+    );
+
+    const error = await rejection(createFarm(PAYLOAD));
+    expect(error).toBeInstanceOf(FarmsApiError);
+    expect((error as FarmsApiError).message).toBe("bad");
+    expect((error as FarmsApiError).status).toBe(422);
+  });
+
+  it("sends the idempotency key and forwards the session cookie", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 201 }));
+
+    await createFarm(PAYLOAD, "session=abc");
+
+    const [, init] = spy.mock.calls[0];
+    expect(JSON.parse(String(init?.body)).idempotency_key).toBe(
+      PAYLOAD.idempotency_key,
+    );
+    expect(new Headers(init?.headers).get("cookie")).toBe("session=abc");
   });
 });

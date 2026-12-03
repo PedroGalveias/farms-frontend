@@ -65,13 +65,22 @@ export function parseDirectoryParams(
     ? radiusParam
     : null;
 
+  // Canton codes are matched exactly downstream (the server upper-cases its
+  // query, the client compares `farm.canton === selectedCanton`), so a link
+  // carrying `?canton=be` used to fetch Bern and then filter every farm back
+  // out. Canonicalise the case here, once, for both renders. An unknown code is
+  // still kept (see the test): it is an empty filter, not a malformed value.
+  const cantonParam = get("canton")?.trim().toUpperCase();
+  const selectedCanton =
+    !cantonParam || cantonParam === "ALL" ? "all" : cantonParam;
+
   const viewParam = get("view");
   const viewMode: DirectoryViewMode =
     viewParam === "map" || viewParam === "list" ? viewParam : "grid";
 
   return {
     searchTerm: get("q") ?? "",
-    selectedCanton: get("canton") ?? "all",
+    selectedCanton,
     selectedCategories: (get("cat") ?? "")
       .split(",")
       .map((value) => value.trim())
@@ -130,4 +139,73 @@ export function narrowsTheDirectory(query: FarmsQuery): boolean {
   return Boolean(
     query.canton || (query.categories && query.categories.length > 0),
   );
+}
+
+/** Canonical URL state, shared by navigation and commit reconciliation. */
+export function serializeDirectoryParams(state: DirectoryParams): string {
+  const params = new URLSearchParams();
+  if (state.searchTerm.trim()) params.set("q", state.searchTerm.trim());
+  if (state.selectedCanton !== "all")
+    params.set("canton", state.selectedCanton);
+  if (state.selectedCategories.length)
+    params.set("cat", state.selectedCategories.join(","));
+  if (state.selectedCategories.length > 1 && state.categoryMatchMode === "all")
+    params.set("match", "all");
+  if (state.sortOption !== "newest") params.set("sort", state.sortOption);
+  if (state.radiusKm !== null) params.set("radius", String(state.radiusKm));
+  if (state.viewMode !== "grid") params.set("view", state.viewMode);
+  return params.toString();
+}
+
+/** Only candidate-set changes need new server data; ordering/search stay local. */
+export function needsServerNavigation(
+  previous: DirectoryParams,
+  next: DirectoryParams,
+): boolean {
+  const coverage = (state: DirectoryParams) =>
+    JSON.stringify(
+      toFarmsQuery({
+        ...state,
+        categoryMatchMode: "any",
+        sortOption: "newest",
+      }),
+    );
+  return coverage(previous) !== coverage(next);
+}
+
+/** The query string the directory writes for a local state (drops inert radius/nearest without an origin). */
+export function directoryUrlParams(
+  state: DirectoryParams,
+  hasOrigin: boolean,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (state.searchTerm.trim()) {
+    params.set("q", state.searchTerm.trim());
+  }
+  if (state.selectedCanton !== "all") {
+    params.set("canton", state.selectedCanton);
+  }
+  if (state.selectedCategories.length > 0) {
+    params.set("cat", state.selectedCategories.join(","));
+  }
+  if (
+    state.selectedCategories.length > 1 &&
+    state.categoryMatchMode === "all"
+  ) {
+    params.set("match", "all");
+  }
+  const sortForUrl =
+    state.sortOption === "nearest" && !hasOrigin ? "newest" : state.sortOption;
+  if (sortForUrl !== "newest") {
+    params.set("sort", sortForUrl);
+  }
+  // Only share a radius that actually does something — see passesRadius.
+  // Emitting it without an origin propagates the broken link onward.
+  if (state.radiusKm !== null && hasOrigin) {
+    params.set("radius", String(state.radiusKm));
+  }
+  if (state.viewMode !== "grid") {
+    params.set("view", state.viewMode);
+  }
+  return params;
 }
