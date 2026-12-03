@@ -169,7 +169,7 @@ describe("CreateFarmDialog submission", () => {
     expect(second).not.toBe(first);
   });
 
-  it("reuses the key after a network error", async () => {
+  it("reports a network error as an unknown outcome and reuses the key", async () => {
     const user = userEvent.setup();
     const spy = vi
       .spyOn(globalThis, "fetch")
@@ -181,7 +181,8 @@ describe("CreateFarmDialog submission", () => {
     await fillValidForm(user);
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
-    await screen.findByText("Failed to fetch", {}, { timeout: 5000 });
+    await screen.findByText(en.create_timeout, {}, { timeout: 5000 });
+    expect(screen.queryByText("Failed to fetch")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
     await waitFor(() => expect(createCalls(spy)).toHaveLength(2));

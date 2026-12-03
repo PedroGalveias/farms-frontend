@@ -201,17 +201,25 @@ export default function CreateFarmDialog({
       }
       const idempotencyKey = submissionRef.current.key;
 
-      const response = await fetch("/api/farms", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(
-          idempotencyKey
-            ? { ...input, idempotency_key: idempotencyKey }
-            : input,
-        ),
-      });
+      let response: Response;
+      try {
+        response = await fetch("/api/farms", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(
+            idempotencyKey
+              ? { ...input, idempotency_key: idempotencyKey }
+              : input,
+          ),
+        });
+      } catch {
+        // The connection dropped: the request may or may not have reached the
+        // backend, the same unknown outcome as a timeout (and the key is kept
+        // for the same reason). Never show the browser's raw error text.
+        throw new Error(t("create_timeout"));
+      }
 
       const payload = (await response.json().catch(() => null)) as {
         error?: string;

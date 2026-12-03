@@ -88,7 +88,13 @@ export default function SiteFooter() {
 
         <div className="mt-6 flex flex-col gap-2 border-t border-line/70 pt-6 text-xs text-ink/60 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-2">
-            <span>© {new Date().getFullYear()} farms</span>
+            {/* Prerendered pages keep their build year until the next deploy,
+                while the browser renders the current one. Without this a
+                deploy that spans New Year makes React discard the server HTML
+                and re-render the tree on the client. */}
+            <span suppressHydrationWarning>
+              © {new Date().getFullYear()} farms
+            </span>
             <span
               className="inline-flex items-center rounded-chip bg-pine-surface px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white"
               title={t("beta_title")}
