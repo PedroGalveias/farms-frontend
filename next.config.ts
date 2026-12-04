@@ -109,8 +109,14 @@ const nextConfig: NextConfig = {
   // app with `next start`; omit the packaging-only output for that test build.
   // Deployment builds keep the standalone server used by the Dockerfile.
   output: process.env.PLAYWRIGHT_TEST === "1" ? undefined : "standalone",
-  // Inlined into the client bundle so the footer can show the deployed version.
-  env: { NEXT_PUBLIC_APP_VERSION: APP_VERSION },
+  // Inlined into the client bundle so the footer can show the deployed version
+  // and a deterministic copyright year: a Client Component calling `new Date()`
+  // while prerendering makes Cache Components bail the enclosing boundary out
+  // to client rendering (that is what turned /quick-search into a CSR page).
+  env: {
+    NEXT_PUBLIC_APP_VERSION: APP_VERSION,
+    NEXT_PUBLIC_BUILD_YEAR: String(new Date().getUTCFullYear()),
+  },
   async headers() {
     return [
       {
