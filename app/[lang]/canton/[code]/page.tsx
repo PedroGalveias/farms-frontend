@@ -87,7 +87,7 @@ async function CantonContent({
     scoped: cantonFarms,
     all,
     complete,
-  } = await loadLandingFarms(locale, { canton: upper, sort: "name" });
+  } = await loadLandingFarms(locale, { canton: upper });
   const fallbackFarms = all ?? [];
 
   const farms = cantonFarms

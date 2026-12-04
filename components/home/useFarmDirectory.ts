@@ -51,6 +51,8 @@ import type { DirectoryViewMode, Farm, FarmSortOption } from "@/types/farm";
 // How many farm cards to render per page — keeps the DOM light when the
 // directory holds thousands of farms.
 export const PAGE_SIZE = 24;
+/** How long the URL waits after the last keystroke before mirroring the search. */
+export const SEARCH_URL_DEBOUNCE_MS = 250;
 
 /**
  * Owns all of the home directory's interactive state: search/canton/category
@@ -157,6 +159,45 @@ export function useFarmDirectory(
   // once, after mount, which is when the pruning needs to happen.
   const [hydrated, setHydrated] = useState(false);
 
+  // The canonical key of the last query this hook wrote itself (history write or
+  // owned navigation). Only effects read and write it.
+  const lastOwnQueryRef = useRef<string | null>(null);
+
+  // ── Debounced search → URL ───────────────────────────────────────────────
+  // Every history.replaceState is patched by Next into a router-state update
+  // that re-renders every useSearchParams consumer, so writing the URL on each
+  // keystroke made typing pay for a router update per character. Search-only
+  // changes are written SEARCH_URL_DEBOUNCE_MS after the last keystroke;
+  // every other filter still writes immediately (and carries the latest
+  // search with it).
+  //  - FLUSH on focusout (a click on a link blurs the input first, so the
+  //    page we leave has the query) and on Enter.
+  //  - CANCEL, never flush, on popstate and unmount: flushing there would
+  //    overwrite the entry Back returned to, or the page we navigated to.
+  const pendingSearchWriteRef = useRef<{
+    timer: ReturnType<typeof setTimeout>;
+    href: string;
+    key: string;
+    /** The entry it was scheduled for; a write never lands on another. */
+    pathname: string;
+  } | null>(null);
+  const cancelSearchWrite = useCallback(() => {
+    if (pendingSearchWriteRef.current) {
+      clearTimeout(pendingSearchWriteRef.current.timer);
+      pendingSearchWriteRef.current = null;
+    }
+  }, []);
+  const flushSearchWrite = useCallback(() => {
+    const pending = pendingSearchWriteRef.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingSearchWriteRef.current = null;
+    // Belt and braces for the cancel paths: if the visitor is no longer on
+    // the page the write was meant for, it is stale — drop it.
+    if (window.location.pathname !== pending.pathname) return;
+    lastOwnQueryRef.current = pending.key;
+    window.history.replaceState(null, "", pending.href);
+  }, []);
   // Keep filters in sync with Back/Forward via popstate.
   //
   // The mount-time read is gone: the server component now parses the same query
@@ -191,13 +232,21 @@ export function useFarmDirectory(
       setHydrated(true);
     });
 
+    // Back/Forward restored a history entry: a debounced search write still
+    // pending from before would overwrite the entry we just landed on.
+    // CAPTURE phase: Next's router handles popstate too, and a bubble-phase
+    // listener here was observed not to run before the route unmounted (the
+    // input's removal then fired focusout, and the "flush" wrote the old
+    // query onto the entry Back had just restored).
+    const cancelPendingWrite = () => cancelSearchWrite();
+    window.addEventListener("popstate", cancelPendingWrite, true);
     window.addEventListener("popstate", applyFromUrl);
-    return () => window.removeEventListener("popstate", applyFromUrl);
-  }, []);
+    return () => {
+      window.removeEventListener("popstate", cancelPendingWrite, true);
+      window.removeEventListener("popstate", applyFromUrl);
+    };
+  }, [cancelSearchWrite]);
 
-  // The canonical key of the last query this hook wrote itself (history write or
-  // owned navigation). Only effects read and write it.
-  const lastOwnQueryRef = useRef<string | null>(null);
   // Next can serve a same-route navigation (e.g. a Link to "/" after typing
   // made the URL "/?q=…") from its cached payload: `initialParams` keeps its
   // identity and the render-phase adoption above never fires. The URL itself
@@ -230,6 +279,19 @@ export function useFarmDirectory(
     });
   }, [urlQuery]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Enter") flushSearchWrite();
+    };
+    document.addEventListener("focusout", flushSearchWrite, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("focusout", flushSearchWrite, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      cancelSearchWrite();
+    };
+  }, [flushSearchWrite, cancelSearchWrite]);
+
   // Mirror the active filters into the URL (shareable, Back-button friendly).
   // A full initial directory can keep this client-side. A server-narrowed
   // initial directory cannot: reset or switching facets may need farms that
@@ -255,8 +317,31 @@ export function useFarmDirectory(
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const needsNavigation =
       isNarrowed && needsServerNavigation(initialParams, nextState);
+    // A newer state supersedes any pending search write.
+    cancelSearchWrite();
     if (href === current && !needsNavigation) {
       return;
+    }
+
+    if (!needsNavigation) {
+      const liveParams = parseDirectoryParams(
+        new URLSearchParams(window.location.search),
+      );
+      const onlySearchChanged =
+        liveParams.searchTerm !== nextState.searchTerm &&
+        directoryUrlParams(
+          { ...nextState, searchTerm: liveParams.searchTerm },
+          originCoords !== null,
+        ).toString() === window.location.search.replace(/^\?/, "");
+      if (onlySearchChanged) {
+        pendingSearchWriteRef.current = {
+          href,
+          key: nextKey,
+          pathname: window.location.pathname,
+          timer: setTimeout(flushSearchWrite, SEARCH_URL_DEBOUNCE_MS),
+        };
+        return;
+      }
     }
 
     lastOwnQueryRef.current = nextKey;
@@ -287,6 +372,8 @@ export function useFarmDirectory(
     viewMode,
     isNarrowed,
     router,
+    cancelSearchWrite,
+    flushSearchWrite,
   ]);
 
   const facets = useMemo(
@@ -408,133 +495,109 @@ export function useFarmDirectory(
     [activeRadiusKm, distanceByFarmId, originCoords],
   );
 
-  // Facet counts are *contextual*: each facet reflects the other active filters
-  // but not itself (disjunctive faceting), so a count tells you what you'd get
-  // by toggling that value given everything else you've already chosen.
-  const categoryCounts = useMemo(() => {
-    // A category-narrowed payload cannot answer how many farms sit behind a
-    // different category. Whole-directory API counts are the truthful
-    // fallback until the next server navigation supplies that category.
-    if (isNarrowed && initialParams.selectedCategories.length > 0) {
-      return facets.categoryCounts;
-    }
-    return getCategoryCounts(
-      initialFarms.filter(
-        (farm) =>
-          matchesSearch(
-            farm,
-            normalizedSearchTerm,
-            searchTextByFarmId.get(farm.id),
-          ) &&
-          matchesCanton(farm, selectedCanton) &&
-          passesRadius(farm),
-      ),
-    );
-  }, [
-    facets.categoryCounts,
-    initialFarms,
-    initialParams.selectedCategories.length,
-    isNarrowed,
-    normalizedSearchTerm,
-    searchTextByFarmId,
-    selectedCanton,
-    passesRadius,
-  ]);
-
-  const cantonCounts = useMemo(() => {
-    // A canton-narrowed payload contains zero farms for every other canton,
-    // so local counts would turn valid choices into a wall of “(0)”.
-    if (isNarrowed && initialParams.selectedCanton !== "all") {
-      return facets.cantonCounts;
-    }
-    return getCantonCounts(
-      initialFarms.filter(
-        (farm) =>
-          matchesSearch(
-            farm,
-            normalizedSearchTerm,
-            searchTextByFarmId.get(farm.id),
-          ) &&
-          matchesCategories(farm, selectedCategories, categoryMatchMode) &&
-          passesRadius(farm),
-      ),
-    );
-  }, [
-    facets.cantonCounts,
-    initialFarms,
-    initialParams.selectedCanton,
-    isNarrowed,
-    normalizedSearchTerm,
-    searchTextByFarmId,
-    selectedCategories,
-    categoryMatchMode,
-    passesRadius,
-  ]);
-
-  // The result list: every active filter applied, distances attached, sorted.
-  const ranked = useMemo(() => {
-    const matched = initialFarms.filter(
-      (farm) =>
-        matchesSearch(
-          farm,
-          normalizedSearchTerm,
-          searchTextByFarmId.get(farm.id),
-        ) &&
-        matchesCanton(farm, selectedCanton) &&
-        matchesCategories(farm, selectedCategories, categoryMatchMode) &&
-        passesRadius(farm),
-    );
-
-    const withDistance = matched.map((farm) => ({
-      farm,
-      distanceKm: originCoords ? (distanceByFarmId.get(farm.id) ?? null) : null,
-    }));
-
-    return withDistance.sort((left, right) => {
+  // Sort the WHOLE directory once per sort/origin change instead of sorting the
+  // matches on every keystroke. Filtering preserves order and Array#sort is
+  // stable, so "sort, then filter" yields exactly the order "filter, then
+  // sort" did — without an n·log n pass per character typed.
+  const sortedFarms = useMemo(() => {
+    const byName = (left: Farm, right: Farm) =>
+      left.name.localeCompare(right.name);
+    const distance = (farm: Farm) =>
+      (originCoords ? distanceByFarmId.get(farm.id) : null) ??
+      Number.POSITIVE_INFINITY;
+    const compare = (left: Farm, right: Farm) => {
       if (effectiveSort === "nearest") {
-        const leftDistance = left.distanceKm ?? Number.POSITIVE_INFINITY;
-        const rightDistance = right.distanceKm ?? Number.POSITIVE_INFINITY;
+        const leftDistance = distance(left);
+        const rightDistance = distance(right);
         if (leftDistance !== rightDistance) {
           return leftDistance - rightDistance;
         }
-        return left.farm.name.localeCompare(right.farm.name);
+        return byName(left, right);
       }
-
       if (effectiveSort === "name") {
-        return left.farm.name.localeCompare(right.farm.name);
+        return byName(left, right);
       }
-
       if (effectiveSort === "canton") {
-        const byCanton = left.farm.canton.localeCompare(right.farm.canton);
-        if (byCanton !== 0) {
-          return byCanton;
-        }
-        return left.farm.name.localeCompare(right.farm.name);
+        return left.canton.localeCompare(right.canton) || byName(left, right);
       }
-
       return (
-        (createdAtByFarmId.get(right.farm.id) ?? 0) -
-        (createdAtByFarmId.get(left.farm.id) ?? 0)
+        (createdAtByFarmId.get(right.id) ?? 0) -
+        (createdAtByFarmId.get(left.id) ?? 0)
       );
-    });
+    };
+    return [...initialFarms].sort(compare);
   }, [
     initialFarms,
-    normalizedSearchTerm,
-    searchTextByFarmId,
-    selectedCanton,
-    selectedCategories,
-    categoryMatchMode,
+    effectiveSort,
     originCoords,
     distanceByFarmId,
     createdAtByFarmId,
-    passesRadius,
-    effectiveSort,
   ]);
 
-  const visibleFarms = useMemo(
-    () => ranked.map((entry) => entry.farm),
-    [ranked],
-  );
+  // ONE pass over the directory per filter change yields all three views:
+  //  - the result list (every filter);
+  //  - the category facet input (every filter except categories);
+  //  - the canton facet input (every filter except canton).
+  // Facet counts are *contextual* (disjunctive faceting): each facet reflects
+  // the other active filters but not itself, so a count tells you what you'd
+  // get by toggling that value given everything else you've already chosen.
+  // This used to be three separate full filters plus a sort of the matches.
+  const { visibleFarms, categoryCounts, cantonCounts } = useMemo(() => {
+    // A narrowed payload cannot answer how many farms sit behind a different
+    // canton/category; whole-directory API counts are the truthful fallback
+    // until the next server navigation supplies them.
+    const categoriesFromApi =
+      isNarrowed && initialParams.selectedCategories.length > 0;
+    const cantonsFromApi = isNarrowed && initialParams.selectedCanton !== "all";
+
+    const results: Farm[] = [];
+    const forCategoryCounts: Farm[] = [];
+    const forCantonCounts: Farm[] = [];
+    for (const farm of sortedFarms) {
+      if (
+        !matchesSearch(
+          farm,
+          normalizedSearchTerm,
+          searchTextByFarmId.get(farm.id),
+        ) ||
+        !passesRadius(farm)
+      ) {
+        continue;
+      }
+      const inCanton = matchesCanton(farm, selectedCanton);
+      const inCategories = matchesCategories(
+        farm,
+        selectedCategories,
+        categoryMatchMode,
+      );
+      if (inCanton) forCategoryCounts.push(farm);
+      if (inCategories) forCantonCounts.push(farm);
+      if (inCanton && inCategories) results.push(farm);
+    }
+
+    return {
+      visibleFarms: results,
+      categoryCounts: categoriesFromApi
+        ? facets.categoryCounts
+        : getCategoryCounts(forCategoryCounts),
+      cantonCounts: cantonsFromApi
+        ? facets.cantonCounts
+        : getCantonCounts(forCantonCounts),
+    };
+  }, [
+    sortedFarms,
+    isNarrowed,
+    initialParams.selectedCategories.length,
+    initialParams.selectedCanton,
+    facets.categoryCounts,
+    facets.cantonCounts,
+    normalizedSearchTerm,
+    searchTextByFarmId,
+    passesRadius,
+    selectedCanton,
+    selectedCategories,
+    categoryMatchMode,
+  ]);
 
   // Reset paging to the first page whenever the filters change — adjusting
   // state during render (React's documented pattern) avoids an effect.

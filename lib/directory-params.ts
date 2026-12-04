@@ -128,9 +128,6 @@ export function toFarmsQuery(params: DirectoryParams): FarmsQuery {
       ? { canton: params.selectedCanton }
       : {}),
     ...(canSendCategories ? { categories: slugs as string[] } : {}),
-    ...(params.sortOption === "name" || params.sortOption === "canton"
-      ? { sort: params.sortOption }
-      : {}),
   };
 }
 

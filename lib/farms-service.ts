@@ -113,7 +113,9 @@ const FARMS_PAGE_CONCURRENCY =
 export interface FarmsQuery {
   canton?: string;
   categories?: string[];
-  sort?: "newest" | "name" | "canton";
+  // Deliberately no `sort`: every consumer re-sorts locally (the directory by
+  // its own sort control, the canton page by name), so a sort in the query
+  // only split one farm set across several cache keys and backend walks.
 }
 
 /**
@@ -144,7 +146,6 @@ export function canonicalizeFarmsQuery(query: FarmsQuery): FarmsQuery {
   return {
     ...(canton ? { canton } : {}),
     ...(categories.length > 0 ? { categories } : {}),
-    ...(query.sort && query.sort !== "newest" ? { sort: query.sort } : {}),
   };
 }
 
@@ -154,11 +155,6 @@ function appendFarmsQuery(url: URL, query: FarmsQuery) {
   }
   if (query.categories && query.categories.length > 0) {
     url.searchParams.set("category", query.categories.join(","));
-  }
-  // `newest` is the backend's own default; omitting it keeps the default view
-  // on one cache key instead of two identical ones.
-  if (query.sort && query.sort !== "newest") {
-    url.searchParams.set("sort", query.sort);
   }
 }
 

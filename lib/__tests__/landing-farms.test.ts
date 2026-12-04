@@ -16,7 +16,7 @@ vi.mock("@/lib/farms-service", () => ({
 type ApiFacets = NonNullable<Awaited<ReturnType<typeof getFarmFacets>>>;
 
 const locale = "de";
-const scopedQuery: FarmsQuery = { canton: "BE", sort: "name" };
+const scopedQuery: FarmsQuery = { canton: "BE" };
 const facets = { cantons: { BE: 2 } } as unknown as ApiFacets;
 const farmA = { id: "a", name: "A", canton: "BE" } as Farm;
 const farmB = { id: "b", name: "B", canton: "ZH" } as Farm;

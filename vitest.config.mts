@@ -68,6 +68,7 @@ export default defineConfig({
         "components/motion/MotionPrompt.tsx",
         "components/motion/Reveal.tsx",
         "components/FarmCard.tsx",
+        "components/FarmsMap.tsx",
         "components/DirectoryToolbar.tsx",
         "components/saved/AddToCollectionMenu.tsx",
         "components/home/HeroLivePanel.tsx",
