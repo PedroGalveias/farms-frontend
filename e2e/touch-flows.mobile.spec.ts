@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoHydrated } from "./support/hydration";
 
 // Phone-only flows, run on iPhone 14 (WebKit) + Pixel 7 (Blink) via the mobile
 // projects. The desktop suite can't cover these: the bottom tab bar, the farm
@@ -6,7 +7,7 @@ import { expect, test } from "@playwright/test";
 
 test.describe("mobile chrome & navigation", () => {
   test("the bottom tab bar is visible and navigates", async ({ page }) => {
-    await page.goto("/");
+    await gotoHydrated(page, "/");
     await page.waitForLoadState("networkidle");
 
     // The desktop side rail is hidden; the mobile tab bar takes over.

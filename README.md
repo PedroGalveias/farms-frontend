@@ -158,10 +158,12 @@ Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.g
 
 ```
 Node 24: format:check → lint → typecheck → test (+coverage) → build (verify job)
-Linux:   Playwright across five desktop/mobile projects                 (e2e job)
+Linux:   Playwright across all six desktop/mobile projects + visual     (e2e job)
 Windows: unit + build + Firefox, Chromium and WebKit cross-OS specs    (windows job)
 macOS:   unit + Firefox, Chromium and WebKit cross-OS specs             (macos job)
 ```
+
+[`.github/workflows/quality.yml`](.github/workflows/quality.yml) adds only what `ci.yml` does not run: the **full** end-to-end suite on each browser's native OS (macOS WebKit, iPhone and iPad Safari; Windows Chromium). It no longer repeats unit, static, coverage or Linux browser jobs. It is informational and does not gate deploys.
 
 - Pull requests get an automatic **coverage comment**; the HTML report is uploaded as an artifact.
 - **Deploy is gated**: a Render deploy is triggered only after `verify`, `e2e`, `windows`, `macos`, **and** `tag-version` (a strict, increasing `vX.Y.Z` release tag) all pass, and only for a pushed version tag (or a manual `workflow_dispatch`). Pushes to `main` and pull requests run CI but **never deploy**.

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoHydrated } from "./support/hydration";
 
 /**
  * Settings must be reachable without an account.
@@ -11,7 +12,7 @@ import { expect, test } from "@playwright/test";
 test.describe("settings is reachable signed out", () => {
   test("from the desktop side rail", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/");
+    await gotoHydrated(page, "/");
 
     const gear = page.locator('aside a[href*="/settings"]');
     await expect(gear).toBeVisible();
@@ -28,7 +29,7 @@ test.describe("settings is reachable signed out", () => {
 
   test("from the mobile header", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
-    await page.goto("/");
+    await gotoHydrated(page, "/");
 
     const gear = page.locator('header a[href*="/settings"]');
     await expect(gear).toBeVisible();
@@ -62,7 +63,7 @@ test.describe("settings is reachable signed out", () => {
     // wordmark used to push the gear outside the pill and scroll the page
     // sideways; the wordmark now gives way instead.
     await page.setViewportSize({ width: 320, height: 780 });
-    await page.goto("/");
+    await gotoHydrated(page, "/");
 
     // Measured once the page has settled, not on whatever is on screen the
     // instant `goto` resolves. The route is partially prerendered: the header
@@ -100,7 +101,7 @@ test.describe("settings is reachable signed out", () => {
     // Settings deliberately did not go here: this bar hides itself on scroll
     // and goes inert, so a control placed in it is intermittently unreachable.
     await page.setViewportSize({ width: 390, height: 780 });
-    await page.goto("/");
+    await gotoHydrated(page, "/");
 
     const tabBar = page.locator('nav[aria-label="Primary navigation"]:visible');
     await expect(tabBar.locator("a")).toHaveCount(3);

@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { gotoHydrated } from "./support/hydration";
 
 test.describe("favoriting", () => {
   test("saving a farm surfaces it on the Saved page", async ({ page }) => {
-    await page.goto("/");
+    await gotoHydrated(page, "/");
 
     // Favorite the first farm card (localStorage-only — no backend writes).
     // The accessible name flips Save → Saved on click, so a /^save$/ locator
@@ -31,7 +32,7 @@ test.describe("favoriting", () => {
       }
     });
 
-    await page.goto("/saved");
+    await gotoHydrated(page, "/saved");
     await expect(page).toHaveURL(/\/saved$/);
 
     // The empty state must be gone and the "All saved" tab should count it.

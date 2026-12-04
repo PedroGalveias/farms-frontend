@@ -14,40 +14,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit-and-static:
-    name: Unit and static checks (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.18.1
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-
-  coverage:
-    name: Unit coverage (Linux)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.18.1
-          cache: npm
-      - run: npm ci
-      - run: npm run test:coverage
-
+  # Unit, static and coverage checks live in ci.yml (verify on Linux, plus the
+  # windows/macos jobs) — this workflow used to repeat them on every push.
+  # What stays here is the part ci.yml does not do: the FULL end-to-end suite on
+  # each browser's native OS. ci.yml's Linux e2e job already runs every project
+  # (Chromium + visual, Firefox, Android Chrome) on Linux, so only the macOS and
+  # Windows cells remain.
   playwright:
     name: Playwright (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
@@ -55,20 +27,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux owns the deterministic Chromium visual baselines.
-          - label: Linux Chromium + visual
-            os: ubuntu-latest
-            browser: chromium
-            grep: ""
-          - label: Linux Firefox
-            os: ubuntu-latest
-            browser: firefox
-            grep: --grep-invert=visual
-          - label: Linux Android Chrome
-            os: ubuntu-latest
-            browser: chromium
-            project: mobile-chrome
-            grep: --grep-invert=visual
           # Playwright WebKit is the supported automated proxy for Safari.
           - label: macOS WebKit (Safari engine)
             os: macos-latest
