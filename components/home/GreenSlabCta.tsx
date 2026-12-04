@@ -26,7 +26,7 @@ export default function GreenSlabCta() {
             >
               {t("slab_title")}
             </h2>
-            <p className="mt-5 max-w-md text-base leading-7 text-white/65">
+            <p className="mt-5 max-w-md text-base leading-7 text-white">
               {t("slab_subcopy")}
             </p>
             <div className="mt-8">
@@ -63,7 +63,7 @@ export default function GreenSlabCta() {
                     <p className="text-lg font-bold leading-7">
                       {t(`slab_step${key}_title`)}
                     </p>
-                    <p className="mt-1 max-w-xs text-sm leading-6 text-white/65">
+                    <p className="mt-1 max-w-xs text-sm leading-6 text-white/85">
                       {t(`slab_step${key}_body`)}
                     </p>
                   </div>

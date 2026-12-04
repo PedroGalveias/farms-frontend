@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { tagLabel } from "@/lib/products";
 import { getCantonName } from "@/lib/farms";
-import { translate } from "@/lib/i18n";
 import { localizeHref, type Locale } from "@/lib/i18n-core";
 import type { Farm } from "@/types/farm";
 
@@ -26,13 +25,14 @@ export default function FarmLinkCard({
   farm: Farm;
   locale: Locale;
 }) {
-  const t = (key: string) => translate(locale, key);
   const visible = farm.categories.slice(0, MAX_CHIPS);
   const hidden = farm.categories.length - visible.length;
 
   return (
     <Link
-      aria-label={`${t("nearest_view")}: ${farm.name}`}
+      // No aria-label: the card's own text (canton, name, address) is its
+      // name. An aria-label of "View details: <name>" dropped the visible
+      // text from the accessible name (WCAG 2.5.3).
       className="glass glass-card card-cull glass-interactive group flex h-full flex-col rounded-card p-5 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:shadow-elev-3 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/25 focus-visible:ring-offset-2"
       href={localizeHref(`/farm/${encodeURIComponent(farm.id)}`, locale)}
       // A card grid is the one place Next's default prefetch is bad economics.

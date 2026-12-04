@@ -64,10 +64,9 @@ test.describe("directory filtering", () => {
     await chip.click();
     // The toolbar's canton control is a styled GlassSelect listbox (not a
     // native <select> any more); its trigger mirrors the rail selection.
-    const cantonControl = page.getByRole("button", {
-      name: "Canton",
-      exact: true,
-    });
+    const cantonControl = page
+      .getByRole("button", { name: /^Canton:/ })
+      .and(page.locator('[aria-haspopup="listbox"]'));
     await expect(cantonControl).toContainText("Bern");
     await expect
       .poll(async () =>

@@ -59,7 +59,9 @@ test.describe("server-side directory filtering", () => {
       "true",
     );
 
-    const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    const trigger = page
+      .getByRole("button", { name: /^Canton:/ })
+      .and(page.locator('[aria-haspopup="listbox"]'));
     await trigger.scrollIntoViewIfNeeded();
     await expect(async () => {
       if ((await trigger.getAttribute("aria-expanded")) !== "true") {
@@ -99,7 +101,9 @@ test.describe("server-side directory filtering", () => {
     page,
   }) => {
     await reportedTotal(page, "/?canton=BE");
-    const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    const trigger = page
+      .getByRole("button", { name: /^Canton:/ })
+      .and(page.locator('[aria-haspopup="listbox"]'));
     await trigger.scrollIntoViewIfNeeded();
     await expect(async () => {
       if ((await trigger.getAttribute("aria-expanded")) !== "true") {
@@ -150,7 +154,9 @@ function resultsSection(page: Page) {
 }
 
 async function pickCanton(page: Page, key: string) {
-  const trigger = page.getByRole("button", { name: "Canton", exact: true });
+  const trigger = page
+    .getByRole("button", { name: /^Canton:/ })
+    .and(page.locator('[aria-haspopup="listbox"]'));
   await trigger.scrollIntoViewIfNeeded();
   await expect(async () => {
     if ((await trigger.getAttribute("aria-expanded")) !== "true") {
@@ -180,7 +186,9 @@ test.describe("directory reconciliation with server commits", () => {
       (url) => url.pathname === "/" && !url.searchParams.has("canton"),
     );
     await expect(
-      page.getByRole("button", { name: "Canton", exact: true }),
+      page
+        .getByRole("button", { name: /^Canton:/ })
+        .and(page.locator('[aria-haspopup="listbox"]')),
     ).toContainText("All cantons");
     await expect.poll(() => currentReportedTotal(page)).toBe(all);
   });

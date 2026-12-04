@@ -81,10 +81,9 @@ test.describe("desktop master–detail & directory interactions", () => {
     await expect(bernChip).toHaveAttribute("aria-pressed", "true");
     // The toolbar's canton control (a styled GlassSelect listbox, not a native
     // <select>) mirrors the rail selection — its trigger shows the chosen label.
-    const cantonControl = page.getByRole("button", {
-      name: "Canton",
-      exact: true,
-    });
+    const cantonControl = page
+      .getByRole("button", { name: /^Canton:/ })
+      .and(page.locator('[aria-haspopup="listbox"]'));
     await expect(cantonControl).toContainText("Bern");
     // A second tap clears the filter again.
     await bernChip.click();

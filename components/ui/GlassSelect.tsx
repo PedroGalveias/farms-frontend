@@ -252,7 +252,6 @@ export default function GlassSelect({
       <button
         aria-expanded={open}
         aria-haspopup="listbox"
-        aria-label={ariaLabel}
         className={`${triggerClassName} inline-flex w-full items-center gap-2 text-left`}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={(event) => {
@@ -270,6 +269,11 @@ export default function GlassSelect({
         ref={triggerRef}
         type="button"
       >
+        {/* The field name is a visually hidden prefix rather than an
+            aria-label: an aria-label of just "Canton" hid the visible value
+            from the accessible name (WCAG 2.5.3, axe
+            label-content-name-mismatch). Read aloud: "Canton: All cantons". */}
+        <span className="sr-only">{ariaLabel}: </span>
         {icon}
         <span className="min-w-0 flex-1 truncate">{selected?.label}</span>
         <ChevronDown
