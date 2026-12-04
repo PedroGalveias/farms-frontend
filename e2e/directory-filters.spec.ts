@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoHydrated } from "./support/hydration";
 
 // Functional/integration coverage of the directory's core job: search,
 // view-mode switching, canton filter, and reset all working together against
@@ -9,7 +10,7 @@ test.describe("directory filtering", () => {
   test("search narrows the results and reset restores them", async ({
     page,
   }) => {
-    await page.goto("/");
+    await gotoHydrated(page, "/");
     const heading = page.getByRole("heading", { name: /\d+ farms/i });
     await heading.scrollIntoViewIfNeeded();
     const initial = Number(
@@ -39,8 +40,10 @@ test.describe("directory filtering", () => {
   });
 
   test("switching to list view renders compact rows", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: /show list layout/i }).click();
+    await gotoHydrated(page, "/");
+    const listToggle = page.getByRole("button", { name: /show list layout/i });
+    await listToggle.click();
+    await expect(listToggle).toHaveAttribute("aria-pressed", "true");
     const card = page.getByRole("article").first();
     await card.scrollIntoViewIfNeeded();
     const height = await card.evaluate(
@@ -53,7 +56,7 @@ test.describe("directory filtering", () => {
   test("the canton rail filters the list and the toolbar reset clears it", async ({
     page,
   }) => {
-    await page.goto("/");
+    await gotoHydrated(page, "/");
     const heading = page.getByRole("heading", { name: /\d+ farms/i });
     const initial = Number(
       (await heading.textContent())?.match(/\d+/)?.[0] ?? "0",
@@ -111,7 +114,7 @@ test.describe("directory filtering", () => {
   test("a shared ?radius= link still shows farms without a stored location", async ({
     page,
   }) => {
-    await page.goto("/?radius=25");
+    await gotoHydrated(page, "/?radius=25");
     await expect(page.getByRole("article").first()).toBeVisible();
     expect(await page.getByRole("article").count()).toBeGreaterThan(0);
     // The inert radius is dropped from the URL rather than shared onward.
