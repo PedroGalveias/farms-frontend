@@ -139,17 +139,30 @@ describe("service worker asset caching", () => {
     expect(cache.put).not.toHaveBeenCalled();
   });
 
-  it("serves an immutable asset without fetching or writing again", async () => {
-    cachesMock.match.mockResolvedValue(
-      new Response("cached", { headers: { "Cache-Control": IMMUTABLE } }),
+  it("serves an immutable asset without fetching, refreshing its slot once", async () => {
+    cachesMock.match.mockImplementation(
+      async () =>
+        new Response("cached", { headers: { "Cache-Control": IMMUTABLE } }),
     );
-    const { response, settle } = await dispatchFetch(
-      new Request("https://farms.test/_next/static/x.js"),
-    );
-    await expect(response.text()).resolves.toBe("cached");
-    await settle();
+    const request = () => new Request("https://farms.test/_next/static/x.js");
+
+    const first = await dispatchFetch(request());
+    await expect(first.response.text()).resolves.toBe("cached");
+    await first.settle();
     expect(fetch).not.toHaveBeenCalled();
-    expect(cache.put).not.toHaveBeenCalled();
+    // Re-stored so it moves to the back of the FIFO (core chunks would
+    // otherwise be the first evicted).
+    expect(cachesMock.open).toHaveBeenCalledWith("farms-cache-static-v5");
+    expect(cache.put).toHaveBeenCalledTimes(1);
+    await expect((cache.put.mock.calls[0][1] as Response).text()).resolves.toBe(
+      "cached",
+    );
+
+    // Once per URL per worker lifetime.
+    const second = await dispatchFetch(request());
+    await second.settle();
+    expect(cache.put).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("revalidates a cached /_next/static asset that is not marked immutable", async () => {
@@ -537,5 +550,64 @@ describe("service worker activation messages", () => {
       (self as unknown as { skipWaiting: ReturnType<typeof vi.fn> })
         .skipWaiting,
     ).not.toHaveBeenCalled();
+  });
+});
+
+describe("service worker cache migration on activate", () => {
+  async function activate() {
+    let lifetime: Promise<unknown> | undefined;
+    listeners.get("activate")?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        lifetime = promise;
+      },
+    } as never);
+    await lifetime;
+  }
+
+  it("carries an old generation's entries into the new caches", async () => {
+    const entries = new Map<string, Response>([
+      ["https://farms.test/_next/static/core.js", new Response("core")],
+      ["https://farms.test/api/farms?page=1", new Response("[]")],
+      ["https://farms.test/de/canton/BE", new Response("page")],
+      // Dropped: just precached (and possibly a stored redirect), a search,
+      // a private navigation, and a failed response.
+      ["https://farms.test/offline", new Response("old offline")],
+      ["https://farms.test/?q=berg", new Response("search")],
+      ["https://farms.test/verify-email", new Response("token")],
+      ["https://farms.test/seasonal", new Response("err", { status: 500 })],
+    ]);
+    const old = {
+      keys: vi.fn(async () => [...entries.keys()].map((u) => new Request(u))),
+      match: vi.fn(async (request: Request) => entries.get(request.url)),
+    };
+    const targets = new Map<string, { put: ReturnType<typeof vi.fn> }>();
+    cachesMock.keys.mockResolvedValue(["farms-cache-v4"]);
+    cachesMock.open.mockImplementation(async (name: string) => {
+      if (name === "farms-cache-v4") return old;
+      if (!targets.has(name)) {
+        targets.set(name, { ...cache, put: vi.fn() });
+      }
+      return targets.get(name);
+    });
+
+    await activate();
+
+    const stored = (name: string) =>
+      targets
+        .get(name)
+        ?.put.mock.calls.map(([request]) => new URL(request.url).pathname);
+    expect(stored("farms-cache-static-v5")).toEqual(["/_next/static/core.js"]);
+    expect(stored("farms-cache-data-v5")).toEqual(["/api/farms"]);
+    expect(stored("farms-cache-pages-v5")).toEqual(["/de/canton/BE"]);
+    expect(cachesMock.delete).toHaveBeenCalledWith("farms-cache-v4");
+  });
+
+  it("still deletes the old cache when the copy fails", async () => {
+    cachesMock.keys.mockResolvedValue(["farms-cache-v4"]);
+    cachesMock.open.mockRejectedValue(new Error("storage gone"));
+
+    await activate();
+
+    expect(cachesMock.delete).toHaveBeenCalledWith("farms-cache-v4");
   });
 });

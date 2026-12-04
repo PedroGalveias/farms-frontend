@@ -79,6 +79,43 @@ self.addEventListener("install", (event) => {
   event.waitUntil(precacheOfflinePages());
 });
 
+// Which current cache an entry from an older generation belongs in, or null
+// to drop it. Offline pages are skipped (they were just precached, and the
+// old copies may be the redirected responses C1 fixed); so are search and
+// private navigations, which this generation never stores.
+function migrationTarget(url) {
+  if (url.origin !== self.location.origin) return null;
+  if (url.pathname === FARMS_API_URL) return DATA_CACHE;
+  if (isCacheableAsset(url)) return STATIC_CACHE;
+  if (OFFLINE_PATHS.has(url.pathname) || !isStorableNavigation(url)) {
+    return null;
+  }
+  return PAGES_CACHE;
+}
+
+// Carry an older generation's entries over before deleting it, so updating
+// the worker does not wipe what is available offline. Best effort: a failed
+// copy only means that entry is fetched again next time.
+async function migrateCache(name) {
+  try {
+    const old = await caches.open(name);
+    const targets = new Map();
+    for (const request of await old.keys()) {
+      const target = migrationTarget(new URL(request.url));
+      if (!target) continue;
+      const response = await old.match(request);
+      if (!response || !response.ok || response.redirected) continue;
+      if (!targets.has(target)) targets.set(target, await caches.open(target));
+      await targets.get(target).put(request, response);
+    }
+    for (const [target, cache] of targets) {
+      await trimCache(cache, CACHE_LIMITS[target]);
+    }
+  } catch {
+    /* best effort */
+  }
+}
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
@@ -89,7 +126,7 @@ self.addEventListener("activate", (event) => {
             .filter(
               (key) => key.startsWith(CACHE_PREFIX) && !CURRENT_CACHES.has(key),
             )
-            .map((key) => caches.delete(key)),
+            .map((key) => migrateCache(key).then(() => caches.delete(key))),
         ),
       )
       .then(() => self.clients.claim()),
@@ -191,6 +228,21 @@ function cacheResponse(cacheName, request, response) {
   });
 }
 
+// Re-store a cache hit so it moves to the back of the eviction order. Without
+// this the FIFO evicts the chunks cached first — the framework and runtime
+// chunks every page needs, whose names survive deploys — while each deploy
+// adds new ones. Once per URL per worker lifetime keeps the cost to a single
+// write per chunk while the worker is awake.
+const touched = new Set();
+function touchCached(cacheName, request, hit) {
+  if (touched.has(request.url)) {
+    return Promise.resolve();
+  }
+  touched.add(request.url);
+  const copy = hit.clone();
+  return caches.open(cacheName).then((cache) => cache.put(request, copy));
+}
+
 // Drop the oldest entries (Cache Storage keeps insertion order) beyond the
 // cache's bound. The precached offline pages are never evicted.
 async function trimCache(cache, limit) {
@@ -269,13 +321,23 @@ self.addEventListener("fetch", (event) => {
     // network response is returned without waiting on Cache Storage. A failed
     // caches.match is treated as a miss. Both lifetimes are registered while
     // the fetch event is still being dispatched.
-    const cached = caches.match(request).catch(() => undefined);
+    // The touch's clone is taken before the hit is handed to the page.
+    let touch = Promise.resolve();
+    const cached = caches
+      .match(request)
+      .catch(() => undefined)
+      .then((hit) => {
+        if (hit && isImmutableAsset(url, hit)) {
+          touch = touchCached(STATIC_CACHE, request, hit);
+        }
+        return hit;
+      });
     const network = cached.then((hit) =>
       hit && isImmutableAsset(url, hit) ? undefined : fetch(request),
     );
     event.waitUntil(
       network
-        .then((r) => r && cacheResponse(STATIC_CACHE, request, r))
+        .then((r) => (r ? cacheResponse(STATIC_CACHE, request, r) : touch))
         .catch(() => undefined),
     );
     event.respondWith(cached.then((hit) => hit || network));
