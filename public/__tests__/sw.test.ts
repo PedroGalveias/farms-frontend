@@ -149,7 +149,35 @@ describe("service worker asset caching", () => {
     await expect(response.text()).resolves.toBe("cached");
     await settle();
     expect(fetch).not.toHaveBeenCalled();
+    // No write into the entry the page is reading (that hung Firefox).
     expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it("spares chunks it served from cache when trimming", async () => {
+    // The core chunk was cached first, so it is the oldest entry…
+    const core = new Request("https://farms.test/_next/static/core.js");
+    cachesMock.match.mockImplementation(async (request: Request) =>
+      request.url === core.url
+        ? new Response("core", { headers: { "Cache-Control": IMMUTABLE } })
+        : undefined,
+    );
+    const served = await dispatchFetch(core);
+    await served.settle();
+
+    // …then a deploy's new chunks fill the cache past its bound.
+    const others = Array.from(
+      { length: 201 },
+      (_, i) => new Request(`https://farms.test/_next/static/new-${i}.js`),
+    );
+    cache.keys.mockResolvedValue([core, ...others]);
+    vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
+    const { settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/new-201.js"),
+    );
+    await settle();
+
+    expect(cache.delete).toHaveBeenCalledTimes(1);
+    expect(cache.delete).toHaveBeenCalledWith(others[0]);
   });
 
   it("revalidates a cached /_next/static asset that is not marked immutable", async () => {
@@ -286,11 +314,12 @@ describe("service worker asset caching", () => {
     expect(waitUntilCallsDuringDispatch).toBe(1);
   });
 
-  it("evicts the oldest dynamic entries once the cache is bounded", async () => {
+  it("bounds the static cache at 200 entries, oldest first", async () => {
     vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
     const cachedRequests = Array.from(
-      { length: 82 },
-      (_, index) => new Request(`https://farms.test/page-${index}`),
+      { length: 202 },
+      (_, index) =>
+        new Request(`https://farms.test/_next/static/c-${index}.js`),
     );
     cache.keys.mockResolvedValue(cachedRequests);
 
@@ -299,9 +328,151 @@ describe("service worker asset caching", () => {
     );
     await settle();
 
+    expect(cachesMock.open).toHaveBeenCalledWith("farms-cache-static-v5");
     expect(cache.delete).toHaveBeenCalledTimes(2);
     expect(cache.delete).toHaveBeenNthCalledWith(1, cachedRequests[0]);
     expect(cache.delete).toHaveBeenNthCalledWith(2, cachedRequests[1]);
+  });
+});
+
+describe("service worker cache layout (C2)", () => {
+  it("keeps pages, data and static assets in separate caches", async () => {
+    vi.mocked(fetch).mockImplementation(async () => new Response("fresh"));
+
+    for (const request of [
+      navigationRequest("https://farms.test/de/canton/BE"),
+      new Request("https://farms.test/api/farms?canton=BE"),
+      new Request("https://farms.test/_next/static/x.js"),
+    ]) {
+      const { settle } = await dispatchFetch(request);
+      await settle();
+    }
+
+    expect(cachesMock.open.mock.calls.map(([name]) => name)).toEqual([
+      "farms-cache-pages-v5",
+      "farms-cache-data-v5",
+      "farms-cache-static-v5",
+    ]);
+  });
+
+  it("bounds pages at 30 and never evicts the offline pages", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
+    const offline = new Request("https://farms.test/offline");
+    const pages = Array.from(
+      { length: 31 },
+      (_, index) => new Request(`https://farms.test/page-${index}`),
+    );
+    cache.keys.mockResolvedValue([offline, ...pages]);
+
+    const { settle } = await dispatchFetch(
+      navigationRequest("https://farms.test/seasonal"),
+    );
+    await settle();
+
+    expect(cache.delete).toHaveBeenCalledTimes(1);
+    expect(cache.delete).toHaveBeenCalledWith(pages[0]);
+  });
+
+  it("does not store a search navigation (its HTML bakes in the query)", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
+
+    const { event, settle } = await dispatchFetch(
+      navigationRequest("https://farms.test/?q=berg&canton=BE"),
+    );
+    await settle();
+
+    expect(event.waitUntil).not.toHaveBeenCalled();
+    expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it("still serves a cached search page's fallback offline", async () => {
+    vi.mocked(fetch).mockRejectedValue(new TypeError("offline"));
+    cachesMock.match.mockImplementation(async (request) =>
+      request === "/offline" ? new Response("offline page") : undefined,
+    );
+
+    const { response } = await dispatchFetch(
+      navigationRequest("https://farms.test/?q=berg"),
+    );
+
+    await expect(response.text()).resolves.toBe("offline page");
+  });
+
+  it("activate drops old farms caches but leaves other caches alone", async () => {
+    cachesMock.keys.mockResolvedValue([
+      "farms-cache-v4",
+      "farms-cache-pages-v5",
+      "farms-cache-static-v5",
+      "farms-cache-data-v5",
+      "someone-elses-cache",
+    ]);
+    let lifetime: Promise<unknown> | undefined;
+    listeners.get("activate")?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        lifetime = promise;
+      },
+    } as never);
+    await lifetime;
+
+    expect(cachesMock.delete).toHaveBeenCalledTimes(1);
+    expect(cachesMock.delete).toHaveBeenCalledWith("farms-cache-v4");
+  });
+});
+
+describe("service worker install precache (C1)", () => {
+  async function install() {
+    let lifetime: Promise<unknown> | undefined;
+    listeners.get("install")?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        lifetime = promise;
+      },
+    } as never);
+    await lifetime;
+  }
+
+  it("fetches each offline page without cookies", async () => {
+    vi.mocked(fetch).mockImplementation(async () => new Response("offline"));
+
+    await install();
+
+    const requests = vi
+      .mocked(fetch)
+      .mock.calls.map(([request]) => request as Request);
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual([
+      "/offline",
+      "/de/offline",
+      "/fr/offline",
+      "/it/offline",
+      "/rm/offline",
+    ]);
+    expect(requests.every((r) => r.credentials === "omit")).toBe(true);
+    expect(cachesMock.open).toHaveBeenCalledWith("farms-cache-pages-v5");
+    expect(cache.put).toHaveBeenCalledTimes(5);
+  });
+
+  it("stores a followed redirect as a plain response", async () => {
+    vi.mocked(fetch).mockImplementation(async () => {
+      const response = new Response("Deutsch offline", {
+        headers: { "Content-Type": "text/html" },
+      });
+      Object.defineProperty(response, "redirected", { value: true });
+      return response;
+    });
+
+    await install();
+
+    const stored = cache.put.mock.calls[0][1] as Response;
+    expect(stored.redirected).toBe(false);
+    expect(stored.headers.get("Content-Type")).toBe("text/html");
+    await expect(stored.text()).resolves.toBe("Deutsch offline");
+  });
+
+  it("fails the install when an offline page cannot be fetched", async () => {
+    vi.mocked(fetch).mockImplementation(
+      async () => new Response("nope", { status: 500 }),
+    );
+
+    await expect(install()).rejects.toThrow(/Precache failed/);
   });
 });
 
@@ -394,5 +565,64 @@ describe("service worker activation messages", () => {
       (self as unknown as { skipWaiting: ReturnType<typeof vi.fn> })
         .skipWaiting,
     ).not.toHaveBeenCalled();
+  });
+});
+
+describe("service worker cache migration on activate", () => {
+  async function activate() {
+    let lifetime: Promise<unknown> | undefined;
+    listeners.get("activate")?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        lifetime = promise;
+      },
+    } as never);
+    await lifetime;
+  }
+
+  it("carries an old generation's entries into the new caches", async () => {
+    const entries = new Map<string, Response>([
+      ["https://farms.test/_next/static/core.js", new Response("core")],
+      ["https://farms.test/api/farms?page=1", new Response("[]")],
+      ["https://farms.test/de/canton/BE", new Response("page")],
+      // Dropped: just precached (and possibly a stored redirect), a search,
+      // a private navigation, and a failed response.
+      ["https://farms.test/offline", new Response("old offline")],
+      ["https://farms.test/?q=berg", new Response("search")],
+      ["https://farms.test/verify-email", new Response("token")],
+      ["https://farms.test/seasonal", new Response("err", { status: 500 })],
+    ]);
+    const old = {
+      keys: vi.fn(async () => [...entries.keys()].map((u) => new Request(u))),
+      match: vi.fn(async (request: Request) => entries.get(request.url)),
+    };
+    const targets = new Map<string, { put: ReturnType<typeof vi.fn> }>();
+    cachesMock.keys.mockResolvedValue(["farms-cache-v4"]);
+    cachesMock.open.mockImplementation(async (name: string) => {
+      if (name === "farms-cache-v4") return old;
+      if (!targets.has(name)) {
+        targets.set(name, { ...cache, put: vi.fn() });
+      }
+      return targets.get(name);
+    });
+
+    await activate();
+
+    const stored = (name: string) =>
+      targets
+        .get(name)
+        ?.put.mock.calls.map(([request]) => new URL(request.url).pathname);
+    expect(stored("farms-cache-static-v5")).toEqual(["/_next/static/core.js"]);
+    expect(stored("farms-cache-data-v5")).toEqual(["/api/farms"]);
+    expect(stored("farms-cache-pages-v5")).toEqual(["/de/canton/BE"]);
+    expect(cachesMock.delete).toHaveBeenCalledWith("farms-cache-v4");
+  });
+
+  it("still deletes the old cache when the copy fails", async () => {
+    cachesMock.keys.mockResolvedValue(["farms-cache-v4"]);
+    cachesMock.open.mockRejectedValue(new Error("storage gone"));
+
+    await activate();
+
+    expect(cachesMock.delete).toHaveBeenCalledWith("farms-cache-v4");
   });
 });
