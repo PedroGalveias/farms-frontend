@@ -14,7 +14,6 @@ import {
 import GitHubIcon from "@/components/icons/GitHubIcon";
 import Logo from "@/components/Logo";
 import LanguageMenu from "@/components/LanguageMenu";
-import ThemeToggle from "@/components/ThemeToggle";
 import AccountMenu from "@/components/auth/AccountMenu";
 import { useSlidingIndicator } from "@/components/motion/useSlidingIndicator";
 import { useT } from "@/components/i18n/LanguageProvider";
@@ -92,7 +91,7 @@ export default function SideRail() {
   useSlidingIndicator(navRef, activeRef, indicatorRef, active);
 
   return (
-    <aside className="glass glass-chrome cursor-zone fixed bottom-3 left-3 top-3 z-40 hidden w-[64px] flex-col items-center justify-between rounded-panel py-5 [view-transition-name:site-rail] lg:flex">
+    <aside className="glass glass-chrome fixed bottom-3 left-3 top-3 z-40 hidden w-[64px] flex-col items-center justify-between rounded-panel py-5 [view-transition-name:site-rail] lg:flex">
       <Link
         aria-label={`farms — ${t("breadcrumb_home")}`}
         className="block h-11 w-11 transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-rotate-6 hover:scale-105"
@@ -163,7 +162,6 @@ export default function SideRail() {
 
       <div className="flex flex-col items-center gap-3">
         <AccountMenu placement="rail" triggerClassName={utilityClassName} />
-        <ThemeToggle />
         <LanguageMenu placement="rail" triggerClassName={utilityClassName} />
         {/* Settings sits with the other preference controls rather than in the
             primary nav, and deliberately outside any auth check: everything on

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { gotoHydrated } from "./support/hydration";
 
 test.describe("home page", () => {
   test("renders the hero and primary calls to action", async ({ page }) => {
@@ -22,25 +23,19 @@ test.describe("home page", () => {
     await expect(page.getByText(/in season now/i).first()).toBeVisible();
   });
 
-  test("toggles dark mode", async ({ page }) => {
-    await page.goto("/");
+  test("switches to dark mode from Settings (the only theme control)", async ({
+    page,
+  }) => {
+    await gotoHydrated(page, "/");
     const html = page.locator("html");
     await expect(html).not.toHaveClass(/dark/);
+    // The chrome carries no theme switch any more — Settings owns it.
+    await expect(page.getByRole("switch", { name: /mode/i })).toHaveCount(0);
 
-    // Desktop renders both the visible side rail and the mobile-only header;
-    // scope the locator to the visible desktop chrome rather than relying on a
-    // global role query to stay unique.
-    const themeToggle = page.getByRole("complementary").getByRole("switch");
-    await expect(themeToggle).toHaveAccessibleName(/switch to dark mode/i);
-    // The initial document is server-rendered. Wait for the provider's mount
-    // signal, then click exactly once: retrying a click can toggle back to
-    // light mode when the previous attempt already reached hydrated React.
-    await page.waitForFunction(
-      () => document.documentElement.dataset.themeHydrated === "true",
-    );
-    await themeToggle.click({ timeout: 15_000 });
-    await expect(themeToggle).toHaveAttribute("aria-checked", "true");
-    await expect(themeToggle).toHaveAccessibleName(/switch to light mode/i);
+    await gotoHydrated(page, "/settings");
+    const dark = page.getByRole("radio", { name: /^dark$/i });
+    await dark.click();
+    await expect(dark).toHaveAttribute("aria-checked", "true");
     await expect(html).toHaveClass(/dark/);
   });
 });

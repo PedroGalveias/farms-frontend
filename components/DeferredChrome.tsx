@@ -17,12 +17,12 @@ import dynamic from "next/dynamic";
 // because loading it late makes it pop in after first paint. Deferring
 // MotionPrompt and BackToTop was measurable as a visual regression on the
 // quick-search snapshot; they are deliberately not in this file. So are:
-//   CustomCursor — `cursor: none` hangs off the class it applies, so loading it
-//     late shows the system cursor first, the exact flash #180 fixed.
+//   CustomCursor — decorative now (the native cursor stays visible), but its
+//     ring is a visible element that would pop in after first paint.
 //   SkipLink — must be the first focusable element for keyboard users.
 
 /** Renders null. Sets pointer-driven CSS variables, all of which have
- *  fallbacks in globals.css (`var(--glass-glint, 0)`), so the resting
+ *  fallbacks in globals.css (`var(--glass-hover, 0)`), so the resting
  *  appearance is identical without it. */
 const GlassLight = dynamic(() => import("@/components/motion/GlassLight"), {
   ssr: false,

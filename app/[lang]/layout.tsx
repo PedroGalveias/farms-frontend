@@ -18,7 +18,6 @@ import AuthProvider from "@/components/auth/AuthProvider";
 import TripProvider from "@/components/trip/TripProvider";
 import SeasonalReminderProvider from "@/components/seasonal/SeasonalReminderProvider";
 import LazyCommandPalette from "@/components/command/LazyCommandPalette";
-import ViewTransitions from "@/components/transitions/ViewTransitions";
 import ToastProvider from "@/components/ui/ToastProvider";
 import { THEME_SCRIPT } from "@/lib/theme-script";
 import { LOCALE_CODES, MESSAGES, isLocale, type Locale } from "@/lib/i18n";
@@ -271,42 +270,40 @@ export default async function RootLayout({
             initialLocale={locale}
             messages={locale === "en" ? undefined : MESSAGES[locale]}
           >
-            <ViewTransitions>
-              <ToastProvider>
-                <AuthProvider>
-                  <PersonalizationProvider>
-                    <TripProvider>
-                      <SeasonalReminderProvider>
-                        <SkipLink />
-                        <SideRail />
-                        <div className="app-shell cursor-zone relative z-[1] pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[92px]">
-                          <SiteHeader />
-                          <div id="main-content" tabIndex={-1}>
-                            {children}
-                          </div>
+            <ToastProvider>
+              <AuthProvider>
+                <PersonalizationProvider>
+                  <TripProvider>
+                    <SeasonalReminderProvider>
+                      <SkipLink />
+                      <SideRail />
+                      <div className="app-shell relative z-[1] pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[92px]">
+                        <SiteHeader />
+                        <div id="main-content" tabIndex={-1}>
+                          {children}
                         </div>
-                        <MobileTabBar />
-                        <CustomCursor />
-                        <MotionPrompt />
-                        <BackToTop />
-                        {/* Everything loaded with `next/dynamic` + `ssr: false`
-                            has to sit under a Suspense boundary once Cache
-                            Components is on: a client-only component cannot be
-                            prerendered, so the prerender needs somewhere to
-                            stop. One boundary covers all of them — none renders
-                            anything at rest, so there is nothing to fall back
-                            to and `null` is the honest fallback. */}
-                        <Suspense fallback={null}>
-                          <LazyCommandPalette />
-                          <LazyAmbientBackdrop />
-                          <DeferredChrome />
-                        </Suspense>
-                      </SeasonalReminderProvider>
-                    </TripProvider>
-                  </PersonalizationProvider>
-                </AuthProvider>
-              </ToastProvider>
-            </ViewTransitions>
+                      </div>
+                      <MobileTabBar />
+                      <CustomCursor />
+                      <MotionPrompt />
+                      <BackToTop />
+                      {/* Everything loaded with `next/dynamic` + `ssr: false`
+                          has to sit under a Suspense boundary once Cache
+                          Components is on: a client-only component cannot be
+                          prerendered, so the prerender needs somewhere to
+                          stop. One boundary covers all of them — none renders
+                          anything at rest, so there is nothing to fall back
+                          to and `null` is the honest fallback. */}
+                      <Suspense fallback={null}>
+                        <LazyCommandPalette />
+                        <LazyAmbientBackdrop />
+                        <DeferredChrome />
+                      </Suspense>
+                    </SeasonalReminderProvider>
+                  </TripProvider>
+                </PersonalizationProvider>
+              </AuthProvider>
+            </ToastProvider>
           </LanguageProvider>
         </ThemeProvider>
       </body>

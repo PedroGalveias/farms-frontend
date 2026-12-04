@@ -7,8 +7,6 @@ import type { Dict } from "@/lib/i18n-core";
 export const en: Dict = {
   a11y_primaryNav: "Primary navigation",
   a11y_breadcrumb: "Breadcrumb",
-  theme_switchLight: "Switch to light mode",
-  theme_switchDark: "Switch to dark mode",
   not_found_title_lead: "This page wandered",
   not_found_title_accent: "off the map.",
   not_found_body:

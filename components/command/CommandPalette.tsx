@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useViewTransitionNavigate } from "@/components/transitions/ViewTransitions";
+import { useLocalizedNavigate } from "@/components/i18n/useLocalizedNavigate";
 import {
   ArrowRight,
   CornerDownLeft,
@@ -54,7 +54,7 @@ export default function CommandPalette({
 }: CommandPaletteProps) {
   const t = useT();
   const { locale } = useLanguage();
-  const navigate = useViewTransitionNavigate();
+  const navigate = useLocalizedNavigate();
   const { toggleTheme } = useTheme();
   const { recent } = usePersonalization();
 
