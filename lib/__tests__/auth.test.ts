@@ -117,19 +117,58 @@ describe("isSameOrigin", () => {
     ).toBe(false);
   });
 
-  it("falls back to the referer when origin is absent", () => {
+  it("accepts Sec-Fetch-Site: same-origin", () => {
     expect(
       isSameOrigin(
-        request({
-          referer: "http://localhost:3000/login",
-          host: "localhost:3000",
-        }),
+        request({ "sec-fetch-site": "same-origin", host: "localhost:3000" }),
       ),
     ).toBe(true);
   });
 
-  it("allows requests with neither origin nor referer (relies on SameSite)", () => {
-    expect(isSameOrigin(request({ host: "localhost:3000" }))).toBe(true);
+  it("uses the referer only when the origin is opaque", () => {
+    const referer = "http://localhost:3000/login";
+    expect(
+      isSameOrigin(
+        request({ origin: "null", referer, host: "localhost:3000" }),
+      ),
+    ).toBe(true);
+    expect(
+      isSameOrigin(
+        request({
+          origin: "null",
+          referer: "http://evil.example/",
+          host: "localhost:3000",
+        }),
+      ),
+    ).toBe(false);
+    // A referer alone is not provenance enough.
+    expect(isSameOrigin(request({ referer, host: "localhost:3000" }))).toBe(
+      false,
+    );
+  });
+
+  it("refuses a request with neither Origin nor Sec-Fetch-Site", () => {
+    expect(isSameOrigin(request({ host: "localhost:3000" }))).toBe(false);
+  });
+
+  it("refuses a cross-site fetch without an Origin", () => {
+    expect(
+      isSameOrigin(
+        request({ "sec-fetch-site": "cross-site", host: "localhost:3000" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("checks the origin even when Sec-Fetch-Site is not same-origin", () => {
+    expect(
+      isSameOrigin(
+        request({
+          "sec-fetch-site": "same-site",
+          origin: "http://api.localhost:3000",
+          host: "localhost:3000",
+        }),
+      ),
+    ).toBe(false);
   });
 });
 

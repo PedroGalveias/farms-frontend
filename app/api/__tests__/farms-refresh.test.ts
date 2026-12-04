@@ -41,9 +41,9 @@ describe("POST /api/farms/refresh", () => {
     ]);
   });
 
-  it("accepts a same-origin Referer when Origin is absent", async () => {
+  it("accepts a same-origin Referer when Origin is opaque", async () => {
     const response = await POST(
-      request({ referer: "https://farms.test/de?canton=BE" }),
+      request({ origin: "null", referer: "https://farms.test/de?canton=BE" }),
     );
     expect(response.status).toBe(204);
     expect(mocks.revalidateTag).toHaveBeenCalled();

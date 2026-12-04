@@ -140,3 +140,88 @@ describe("GET /api/auth/me", () => {
     await expect(res.json()).resolves.toMatchObject({ user: null });
   });
 });
+
+describe("BFF hardening (B4)", () => {
+  it("strips unknown fields from the login user", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      backendResponse(200, {
+        user_id: "u1",
+        role: "admin",
+        username: "pedro",
+        password_hash: "$argon2…",
+        email: "a@b.ch",
+      }),
+    );
+    const res = await login(req("/api/auth/login", { body: "{}" }));
+    await expect(res.json()).resolves.toEqual({
+      user_id: "u1",
+      role: "admin",
+      username: "pedro",
+    });
+  });
+
+  it("never reflects the backend content type or a non-JSON body", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<script>alert(1)</script>", {
+        status: 500,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+    const res = await login(req("/api/auth/login", { body: "{}" }));
+    expect(res.status).toBe(500);
+    expect(res.headers.get("content-type")).toMatch(/application\/json/);
+    await expect(res.json()).resolves.toEqual({
+      error: "The request could not be completed.",
+    });
+  });
+
+  it("keeps a backend error string, but nothing else", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      backendResponse(429, { error: "Too many attempts", retry: "<x>" }),
+    );
+    const res = await login(req("/api/auth/login", { body: "{}" }));
+    await expect(res.json()).resolves.toEqual({ error: "Too many attempts" });
+  });
+
+  it("re-issues the session cookie with this site's attributes", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      backendResponse(
+        200,
+        { user_id: "u1", role: "user" },
+        "farms-session=abc; Domain=onrender.com; Path=/api; SameSite=None; Max-Age=3600",
+      ),
+    );
+    const res = await login(
+      new NextRequest("https://farms.example/api/auth/login", {
+        method: "POST",
+        headers: { host: "farms.example", origin: "https://farms.example" },
+        body: "{}",
+      }),
+    );
+    const [cookie] = res.headers.getSetCookie();
+    expect(cookie).toMatch(/^farms-session=abc;/);
+    expect(cookie).toContain("Max-Age=3600");
+    expect(cookie).toContain("Path=/;");
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Lax");
+    expect(cookie).toContain("Secure");
+    expect(cookie).not.toMatch(/Domain=|SameSite=None|Path=\/api/i);
+  });
+
+  it("omits Secure only on plain-HTTP localhost", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      backendResponse(200, { user_id: "u1", role: "user" }, "farms-session=a"),
+    );
+    const res = await login(req("/api/auth/login", { body: "{}" }));
+    expect(res.headers.getSetCookie()[0]).not.toContain("Secure");
+  });
+
+  it("refuses a POST with no browser provenance", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    for (const handler of [login, register, logout]) {
+      const res = await handler(req("/api/auth/x", { origin: "" }));
+      expect(res.status).toBe(403);
+    }
+    expect(spy).not.toHaveBeenCalled();
+  });
+});

@@ -34,8 +34,8 @@ function readSnapshot(query?: FarmsQuery) {
 
 /**
  * Farms for a canton/product landing page in a single walk on the production
- * path. With facets, only the scoped list is fetched. Without facets (the
- * healthy production case when `/facets` is unavailable), one full snapshot
+ * path. With facets, only the scoped list is fetched. Without them (the
+ * defensive path when `/facets` is slow, down or malformed), one full snapshot
  * serves both the counts and the cards; a second, narrowed request happens only
  * when that snapshot is partial and the scope actually narrows. Never throws on
  * farm or facet failures.

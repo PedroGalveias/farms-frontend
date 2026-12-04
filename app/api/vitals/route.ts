@@ -3,6 +3,7 @@ import { isSameOrigin } from "@/lib/auth";
 import { routeGroupFor } from "@/lib/route-group";
 import {
   VITAL_METRICS,
+  clampVital,
   deviceClassFrom,
   flushVitals,
   ratingFor,
@@ -18,6 +19,9 @@ interface VitalPayload {
 }
 
 const ALLOWED_METRICS = new Set<string>(VITAL_METRICS);
+
+// A beacon is a few dozen bytes; anything larger is not ours (audit B6).
+const MAX_BODY_BYTES = 2048;
 
 // No sanitiser here any more, and that is stronger than the one it replaces.
 // Every field in the log line below now comes from a CLOSED set — the metric
@@ -57,9 +61,17 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 403 });
   }
 
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY_BYTES) {
+    return new NextResponse(null, { status: 413 });
+  }
   let parsed: unknown;
   try {
-    parsed = await request.json();
+    const text = await request.text();
+    if (text.length > MAX_BODY_BYTES) {
+      return new NextResponse(null, { status: 413 });
+    }
+    parsed = JSON.parse(text);
   } catch {
     return new NextResponse(null, { status: 204 });
   }
@@ -75,17 +87,18 @@ export async function POST(request: Request) {
     Number.isFinite(body.value)
   ) {
     const metric = name as VitalMetric;
+    const value = clampVital(metric, body.value);
     const path = typeof body.path === "string" ? body.path : "";
     // Recomputed rather than taken from the payload: the client's rating is
     // attacker-controllable, and a wrong band would quietly skew the series.
-    const rating = ratingFor(metric, body.value);
+    const rating = ratingFor(metric, value);
     const route = routeGroupFor(path);
     const device = deviceClassFrom(request.headers);
 
-    recordVital(metric, body.value, { route, device, rating });
+    recordVital(metric, value, { route, device, rating });
 
     console.info(
-      `[web-vitals] ${name}=${Math.round(body.value)} ${rating} ${route} ${device}`,
+      `[web-vitals] ${name}=${Math.round(value)} ${rating} ${route} ${device}`,
     );
 
     // Export AFTER the response, not before it — a beacon must not wait on the

@@ -138,24 +138,45 @@ export function mapAuthError(status: number): string {
 }
 
 /**
- * Defense-in-depth CSRF check for mutating route handlers: when the browser
- * sends an Origin (it does on cross-origin POSTs), its host must match the
- * request's own host. Absent Origin/Referer we allow it and rely on the
- * SameSite=Lax session cookie. Pure over a Request's headers.
+ * Defense-in-depth CSRF check for mutating route handlers (audit B4c).
+ *
+ * Accepts, in order:
+ *  - `Sec-Fetch-Site: same-origin` (every current browser sends it);
+ *  - an `Origin` whose host is the request's own host;
+ *  - a matching `Referer`, but only when `Origin` is the opaque `"null"`
+ *    (privacy-mode and some redirect chains).
+ *
+ * A mutating request with neither `Origin` nor `Sec-Fetch-Site` is refused:
+ * browsers send at least one on every POST, so its absence means the request
+ * did not come from a page on this site. Pure over a Request's headers.
  */
 export function isSameOrigin(request: Request): boolean {
-  const origin =
-    request.headers.get("origin") ?? request.headers.get("referer");
-  if (!origin) {
+  const headers = request.headers;
+  const fetchSite = headers.get("sec-fetch-site");
+  if (fetchSite === "same-origin") {
     return true;
   }
-  const host = request.headers.get("host");
+  const host = headers.get("host");
+  const origin = headers.get("origin");
   if (!host) {
     return false;
   }
+  if (origin && origin !== "null") {
+    return hostOf(origin) === host;
+  }
+  if (origin === "null") {
+    const referer = headers.get("referer");
+    return referer !== null && hostOf(referer) === host;
+  }
+  // No Origin. A cross-site/same-site fetch says so; a request with no
+  // browser provenance at all is not one of ours.
+  return false;
+}
+
+function hostOf(url: string): string | null {
   try {
-    return new URL(origin).host === host;
+    return new URL(url).host;
   } catch {
-    return false;
+    return null;
   }
 }

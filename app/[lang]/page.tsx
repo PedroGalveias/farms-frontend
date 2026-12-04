@@ -91,9 +91,9 @@ async function HomeDirectory({
     // farm list instead, filtering to Bern would leave the canton dropdown
     // offering only Bern and the visitor could not get back out.
     //
-    // `getFarmFacets` resolves to null rather than rejecting, so a backend
-    // without the endpoint — which is every backend until /facets deploys —
-    // simply falls through to fetching everything, exactly as before.
+    // `getFarmFacets` resolves to null rather than rejecting. The backend
+    // serves /facets; null is the defensive path for when it is slow, down or
+    // malformed, and simply falls through to fetching everything.
     getFarmFacets(locale),
   ]);
   const initialParams = parseDirectoryParams(resolvedParams);

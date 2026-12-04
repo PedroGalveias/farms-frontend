@@ -27,10 +27,36 @@ function resolveAppVersion(): string {
 
 const APP_VERSION = resolveAppVersion();
 
-// Conservative, framework-agnostic hardening headers. We intentionally skip a
-// Content-Security-Policy: the map loads OpenStreetMap tiles and Leaflet
-// injects inline styles, so a strict CSP would need a fragile allowlist and
-// 'unsafe-inline' — more risk than value for a public, read-mostly directory.
+// Conservative, framework-agnostic hardening headers.
+//
+// Content-Security-Policy ships REPORT-ONLY (audit B5). An enforcing policy
+// was skipped before because Leaflet injects inline styles and the theme
+// bootstrap is an inline script, so it would need 'unsafe-inline' and a
+// fragile allowlist. Report-Only cannot break anything and tells us exactly
+// what an enforcing policy would have to allow; promoting it is a separate,
+// later decision.
+//  - img-src allows any https: image because farm galleries link photos on
+//    hosts we do not know in advance; OSM tiles are covered by it.
+//  - connect-src is 'self': the browser only ever talks to this app's routes.
+//  - Reports go to /api/csp-report (sampled logging, nothing stored), via
+//    both report-uri and the Reporting API.
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "report-uri /api/csp-report",
+  "report-to csp",
+].join("; ");
+
 const securityHeaders = [
   // Browsers must not MIME-sniff responses away from the declared type.
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -48,6 +74,8 @@ const securityHeaders = [
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
   },
+  { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
+  { key: "Reporting-Endpoints", value: 'csp="/api/csp-report"' },
 ];
 
 const nextConfig: NextConfig = {

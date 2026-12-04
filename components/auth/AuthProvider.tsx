@@ -42,6 +42,12 @@ export const SESSION_RETRY_DELAY_MS = 4000;
 /** Upper bound for a login or logout request before its outcome is re-checked. */
 export const SESSION_MUTATION_TIMEOUT_MS = 15_000;
 
+/** Tabs of this site tell each other when the session changed (audit C5). */
+export const AUTH_CHANNEL = "farms-auth";
+
+/** Without BroadcastChannel, re-check on return to the tab at most this often. */
+export const VISIBILITY_RECHECK_MS = 60_000;
+
 export default function AuthProvider({
   children,
 }: {
@@ -56,11 +62,13 @@ export default function AuthProvider({
   // /me results are applied only if no newer check or committed mutation
   // happened. Mutations are serialized by `runSessionMutation` and commit
   // inside it. Ordering is per tab. Concurrent login/logout in different tabs
-  // of the same browser keeps the pre-existing last-response-wins cookie
-  // behaviour, and other tabs do not update until their next session check.
+  // of the same browser keeps the last-response-wins cookie behaviour; other
+  // tabs re-check as soon as a commit is announced on AUTH_CHANNEL (or, where
+  // BroadcastChannel is missing, when they become visible again).
   const generationRef = useRef(0);
   const mountedRef = useRef(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const channelRef = useRef<BroadcastChannel | null>(null);
 
   const beginGeneration = useCallback(() => {
     if (retryTimerRef.current !== null) {
@@ -125,6 +133,34 @@ export default function AuthProvider({
     };
   }, [beginGeneration, checkSession]);
 
+  // Follow session changes made in other tabs (audit C5). A tab never hears
+  // its own message, so this only ever re-checks on someone else's commit.
+  useEffect(() => {
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel(AUTH_CHANNEL);
+      channelRef.current = channel;
+      channel.onmessage = (event: MessageEvent) => {
+        if ((event.data as { type?: unknown })?.type === "session-changed") {
+          void refresh();
+        }
+      };
+      return () => {
+        channelRef.current = null;
+        channel.close();
+      };
+    }
+    // Fallback: re-check when the visitor comes back to this tab.
+    let lastCheck = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastCheck < VISIBILITY_RECHECK_MS) return;
+      lastCheck = Date.now();
+      void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
+
   const openAuth = useCallback(
     (nextMode: AuthMode = "login", notice?: string) => {
       setNoticeKey(notice ?? null);
@@ -148,6 +184,8 @@ export default function AuthProvider({
       beginGeneration();
       setUser(next);
       setLoading(false);
+      // Other tabs still show the old session until they re-check.
+      channelRef.current?.postMessage({ type: "session-changed" });
       return true;
     },
     [beginGeneration],

@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getFarmsApiBaseUrl } from "@/lib/backend";
 import { isSameOrigin } from "@/lib/auth";
+import { relayJson } from "@/lib/bff";
 
 const TIMEOUT_MS = 8000;
 
-// Pure passthrough: relay {token} to the backend and return its status verbatim
+// Relay {token} to the backend and return its status verbatim
 // (200 verified / 400 invalid|expired|used).
 export async function POST(req: NextRequest) {
   if (!isSameOrigin(req)) {
@@ -27,11 +28,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return new NextResponse(await backendRes.text(), {
-    status: backendRes.status,
-    headers: {
-      "Content-Type":
-        backendRes.headers.get("content-type") ?? "application/json",
-    },
-  });
+  // Status verbatim; the body re-serialised (audit B4a).
+  return relayJson(backendRes);
 }

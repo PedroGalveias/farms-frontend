@@ -5,7 +5,10 @@ import { setVitalRecorder } from "@/lib/vitals-metrics";
 function request(body: string) {
   return new Request("http://localhost:3000/api/vitals", {
     body,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "sec-fetch-site": "same-origin",
+    },
     method: "POST",
   });
 }
@@ -72,6 +75,7 @@ describe("POST /api/vitals", () => {
         }),
         headers: {
           "content-type": "application/json",
+          "sec-fetch-site": "same-origin",
           "user-agent":
             "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
         },
@@ -100,5 +104,33 @@ describe("POST /api/vitals", () => {
 
     expect(response.status).toBe(204);
     expect(info).not.toHaveBeenCalled();
+  });
+
+  it("clamps out-of-range values before recording them", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const recorder = vi.fn();
+    setVitalRecorder(recorder);
+
+    await POST(request(JSON.stringify({ name: "LCP", value: 9e12 })));
+    await POST(request(JSON.stringify({ name: "CLS", value: 500 })));
+    await POST(request(JSON.stringify({ name: "INP", value: -40 })));
+
+    expect(
+      recorder.mock.calls.map(([metric, value]) => [metric, value]),
+    ).toEqual([
+      ["LCP", 60_000],
+      ["CLS", 10],
+      ["INP", 0],
+    ]);
+  });
+
+  it("refuses a body over 2 KB", async () => {
+    const recorder = vi.fn();
+    setVitalRecorder(recorder);
+    const response = await POST(
+      request(JSON.stringify({ name: "LCP", value: 1, pad: "x".repeat(4096) })),
+    );
+    expect(response.status).toBe(413);
+    expect(recorder).not.toHaveBeenCalled();
   });
 });
