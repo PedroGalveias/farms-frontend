@@ -228,27 +228,22 @@ function cacheResponse(cacheName, request, response) {
   });
 }
 
-// Re-store a cache hit so it moves to the back of the eviction order. Without
-// this the FIFO evicts the chunks cached first — the framework and runtime
-// chunks every page needs, whose names survive deploys — while each deploy
-// adds new ones. Once per URL per worker lifetime keeps the cost to a single
-// write per chunk while the worker is awake.
-const touched = new Set();
-function touchCached(cacheName, request, hit) {
-  if (touched.has(request.url)) {
-    return Promise.resolve();
-  }
-  touched.add(request.url);
-  const copy = hit.clone();
-  return caches.open(cacheName).then((cache) => cache.put(request, copy));
-}
+// Static URLs served from the cache while this worker has been running.
+// Trimming spares them: the FIFO would otherwise evict the chunks cached
+// first — the framework and runtime chunks every page needs, whose names
+// survive deploys — exactly when a deploy's new chunks fill the cache.
+// In memory only: re-storing a hit to move it in the FIFO hung Firefox
+// (a put into the entry the page is still reading).
+const recentlyServed = new Set();
 
 // Drop the oldest entries (Cache Storage keeps insertion order) beyond the
 // cache's bound. The precached offline pages are never evicted.
 async function trimCache(cache, limit) {
   const keys = await cache.keys();
   const removable = keys.filter(
-    (key) => !OFFLINE_PATHS.has(new URL(key.url).pathname),
+    (key) =>
+      !OFFLINE_PATHS.has(new URL(key.url).pathname) &&
+      !recentlyServed.has(key.url),
   );
   const overflow = removable.length - limit;
   if (overflow > 0) {
@@ -321,15 +316,11 @@ self.addEventListener("fetch", (event) => {
     // network response is returned without waiting on Cache Storage. A failed
     // caches.match is treated as a miss. Both lifetimes are registered while
     // the fetch event is still being dispatched.
-    // The touch's clone is taken before the hit is handed to the page.
-    let touch = Promise.resolve();
     const cached = caches
       .match(request)
       .catch(() => undefined)
       .then((hit) => {
-        if (hit && isImmutableAsset(url, hit)) {
-          touch = touchCached(STATIC_CACHE, request, hit);
-        }
+        if (hit) recentlyServed.add(request.url);
         return hit;
       });
     const network = cached.then((hit) =>
@@ -337,7 +328,7 @@ self.addEventListener("fetch", (event) => {
     );
     event.waitUntil(
       network
-        .then((r) => (r ? cacheResponse(STATIC_CACHE, request, r) : touch))
+        .then((r) => r && cacheResponse(STATIC_CACHE, request, r))
         .catch(() => undefined),
     );
     event.respondWith(cached.then((hit) => hit || network));

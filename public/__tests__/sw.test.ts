@@ -139,30 +139,45 @@ describe("service worker asset caching", () => {
     expect(cache.put).not.toHaveBeenCalled();
   });
 
-  it("serves an immutable asset without fetching, refreshing its slot once", async () => {
-    cachesMock.match.mockImplementation(
-      async () =>
-        new Response("cached", { headers: { "Cache-Control": IMMUTABLE } }),
+  it("serves an immutable asset without fetching or writing again", async () => {
+    cachesMock.match.mockResolvedValue(
+      new Response("cached", { headers: { "Cache-Control": IMMUTABLE } }),
     );
-    const request = () => new Request("https://farms.test/_next/static/x.js");
-
-    const first = await dispatchFetch(request());
-    await expect(first.response.text()).resolves.toBe("cached");
-    await first.settle();
-    expect(fetch).not.toHaveBeenCalled();
-    // Re-stored so it moves to the back of the FIFO (core chunks would
-    // otherwise be the first evicted).
-    expect(cachesMock.open).toHaveBeenCalledWith("farms-cache-static-v5");
-    expect(cache.put).toHaveBeenCalledTimes(1);
-    await expect((cache.put.mock.calls[0][1] as Response).text()).resolves.toBe(
-      "cached",
+    const { response, settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/x.js"),
     );
-
-    // Once per URL per worker lifetime.
-    const second = await dispatchFetch(request());
-    await second.settle();
-    expect(cache.put).toHaveBeenCalledTimes(1);
+    await expect(response.text()).resolves.toBe("cached");
+    await settle();
     expect(fetch).not.toHaveBeenCalled();
+    // No write into the entry the page is reading (that hung Firefox).
+    expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it("spares chunks it served from cache when trimming", async () => {
+    // The core chunk was cached first, so it is the oldest entry…
+    const core = new Request("https://farms.test/_next/static/core.js");
+    cachesMock.match.mockImplementation(async (request: Request) =>
+      request.url === core.url
+        ? new Response("core", { headers: { "Cache-Control": IMMUTABLE } })
+        : undefined,
+    );
+    const served = await dispatchFetch(core);
+    await served.settle();
+
+    // …then a deploy's new chunks fill the cache past its bound.
+    const others = Array.from(
+      { length: 201 },
+      (_, i) => new Request(`https://farms.test/_next/static/new-${i}.js`),
+    );
+    cache.keys.mockResolvedValue([core, ...others]);
+    vi.mocked(fetch).mockResolvedValue(new Response("fresh"));
+    const { settle } = await dispatchFetch(
+      new Request("https://farms.test/_next/static/new-201.js"),
+    );
+    await settle();
+
+    expect(cache.delete).toHaveBeenCalledTimes(1);
+    expect(cache.delete).toHaveBeenCalledWith(others[0]);
   });
 
   it("revalidates a cached /_next/static asset that is not marked immutable", async () => {
