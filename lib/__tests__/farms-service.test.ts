@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cacheLife } from "next/cache";
 import {
   canonicalizeFarmsQuery,
+  type FarmsQuery,
   createFarm,
   FarmsApiError,
   getFarmById,
@@ -35,10 +36,16 @@ const FULL_REVALIDATE = 300;
 const DEGRADED_REVALIDATE = 10;
 
 describe("canonicalizeFarmsQuery", () => {
+  it("ignores a sort, so a canton's farm set is walked and cached once (C3)", () => {
+    const withSort = { canton: "BE", sort: "name" } as FarmsQuery;
+    expect(canonicalizeFarmsQuery(withSort)).toEqual(
+      canonicalizeFarmsQuery({ canton: "BE" }),
+    );
+  });
+
   it("gives semantically equivalent queries one stable representation", () => {
     expect(
       canonicalizeFarmsQuery({
-        sort: "newest",
         categories: ["vegetables", "fruits", "vegetables"],
         canton: " be ",
       }),

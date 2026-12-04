@@ -17,6 +17,9 @@ interface FarmsMapProps {
   heightStyle?: string;
 }
 
+/** The viewport re-fits this long after the farm set stops changing. */
+const FIT_DEBOUNCE_MS = 300;
+
 // On-brand pin (no external image — avoids Leaflet's broken default-icon paths).
 const pinIcon = L.divIcon({
   className: "farm-pin",
@@ -51,6 +54,15 @@ export default function FarmsMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const clusterRef = useRef<L.MarkerClusterGroup | null>(null);
+  // Markers currently on the map, keyed by farm id + position (a farm that
+  // moved gets a fresh marker), and the farm each one opens.
+  const markersRef = useRef(new Map<string, L.Marker>());
+  const farmByKeyRef = useRef(new Map<string, Farm>());
+  const fitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Markers dropped from the set before a chunked add reached them. The
+  // cluster's removeLayers skips a marker it does not hold yet, and its
+  // pending chunk would still insert it later — a stray pin nothing tracks.
+  const evictedRef = useRef(new Set<L.Layer>());
   // Keep the latest callback without re-binding every marker.
   const onOpenRef = useRef(onOpenFarm);
   useEffect(() => {
@@ -85,58 +97,123 @@ export default function FarmsMap({
       chunkedLoading: true,
     });
     map.addLayer(cluster);
+    const evicted = evictedRef.current;
+    let lateRemovals: L.Layer[] = [];
+    let lateTimer: ReturnType<typeof setTimeout> | null = null;
+    cluster.on("layeradd", (event) => {
+      const layer = (event as L.LayerEvent).layer;
+      if (!evicted.delete(layer)) return;
+      // Not inside the add loop that fired this: remove on the next tick.
+      lateRemovals.push(layer);
+      lateTimer ??= setTimeout(() => {
+        lateTimer = null;
+        const batch = lateRemovals;
+        lateRemovals = [];
+        clusterRef.current?.removeLayers(batch);
+      }, 0);
+    });
     mapRef.current = map;
     clusterRef.current = cluster;
     // Tiles can misrender if the container sized after init. Tracked so an
     // immediate unmount (dev StrictMode double-mount, fast nav) can't call
     // invalidateSize on a removed map.
     const sizeTimer = setTimeout(() => map.invalidateSize(), 0);
+    const markers = markersRef.current;
+    const farmByKey = farmByKeyRef.current;
 
     return () => {
       clearTimeout(sizeTimer);
+      if (fitTimerRef.current) clearTimeout(fitTimerRef.current);
+      if (lateTimer) clearTimeout(lateTimer);
+      evicted.clear();
+      markers.clear();
+      farmByKey.clear();
       map.remove();
       mapRef.current = null;
       clusterRef.current = null;
     };
   }, []);
 
-  // (Re)build markers when the farm set changes.
+  // Sync markers with the farm set by DIFF. Typing in map view changes the set
+  // on every keystroke; clearing and re-adding every marker (then re-fitting)
+  // re-clustered thousands of points per character. Now only the delta is
+  // touched, and the viewport fit waits for the typing to pause.
   useEffect(() => {
     const map = mapRef.current;
     const cluster = clusterRef.current;
     if (!map || !cluster) {
       return;
     }
-    cluster.clearLayers();
-    // Build the markers up front and add them in one bulk call — far cheaper
-    // than addLayer-per-marker, which re-clusters on every insert.
-    const markers = points.map((point) => {
+    const current = markersRef.current;
+    const farmByKey = farmByKeyRef.current;
+    const nextKeys = new Set<string>();
+    const added: L.Marker[] = [];
+    for (const point of points) {
+      const key = `${point.farm.id}@${point.latitude},${point.longitude}`;
+      nextKeys.add(key);
+      farmByKey.set(key, point.farm);
+      const existing = current.get(key);
+      if (existing) {
+        // Same farm, same place — but the name may have been edited.
+        if (existing.options.title !== point.farm.name) {
+          existing.options.title = point.farm.name;
+          existing.getElement()?.setAttribute("title", point.farm.name);
+        }
+        continue;
+      }
       const marker = L.marker([point.latitude, point.longitude], {
         icon: pinIcon,
         title: point.farm.name,
       });
-      marker.on("click", () =>
-        onOpenRef.current(point.farm, marker.getElement()),
-      );
-      return marker;
-    });
-    cluster.addLayers(markers);
-    if (points.length > 0) {
-      // Ensure Leaflet knows the real container size before fitting — when this
-      // runs right after the map view mounts the container may not be laid out
-      // yet, which would otherwise clamp the fit to maxZoom. Derive bounds from
-      // the points directly: chunked loading adds markers asynchronously, so
-      // cluster.getBounds() would be incomplete right now.
-      map.invalidateSize();
-      const bounds = L.latLngBounds(
-        points.map((point) => [point.latitude, point.longitude]),
-      );
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
+      marker.on("click", () => {
+        const target = farmByKeyRef.current.get(key);
+        if (target) onOpenRef.current(target, marker.getElement());
+      });
+      current.set(key, marker);
+      added.push(marker);
+    }
+    const removed: L.Marker[] = [];
+    for (const [key, marker] of current) {
+      if (!nextKeys.has(key)) {
+        removed.push(marker);
+        if (!cluster.hasLayer(marker)) evictedRef.current.add(marker);
+        current.delete(key);
+        farmByKey.delete(key);
+      }
+    }
+    // Bulk calls: far cheaper than per-marker add/remove, which re-clusters
+    // on every insert.
+    if (removed.length) cluster.removeLayers(removed);
+    if (added.length) cluster.addLayers(added);
+
+    const fit = () => {
+      fitTimerRef.current = null;
+      if (points.length > 0) {
+        // Ensure Leaflet knows the real container size before fitting — right
+        // after the map view mounts the container may not be laid out yet,
+        // which would otherwise clamp the fit to maxZoom. Bounds come from the
+        // points: chunked loading adds markers asynchronously, so
+        // cluster.getBounds() would be incomplete right now.
+        map.invalidateSize();
+        map.fitBounds(
+          L.latLngBounds(
+            points.map((point) => [point.latitude, point.longitude]),
+          ),
+          { padding: [40, 40], maxZoom: 14 },
+        );
+      } else {
+        map.fitBounds([
+          [SWITZERLAND_BOUNDS.south, SWITZERLAND_BOUNDS.west],
+          [SWITZERLAND_BOUNDS.north, SWITZERLAND_BOUNDS.east],
+        ]);
+      }
+    };
+    const firstFit = removed.length === 0 && added.length === current.size;
+    if (fitTimerRef.current) clearTimeout(fitTimerRef.current);
+    if (firstFit) {
+      fit();
     } else {
-      map.fitBounds([
-        [SWITZERLAND_BOUNDS.south, SWITZERLAND_BOUNDS.west],
-        [SWITZERLAND_BOUNDS.north, SWITZERLAND_BOUNDS.east],
-      ]);
+      fitTimerRef.current = setTimeout(fit, FIT_DEBOUNCE_MS);
     }
   }, [points]);
 

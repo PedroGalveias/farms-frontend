@@ -5,6 +5,7 @@ import LanguageProvider from "@/components/i18n/LanguageProvider";
 import {
   useFarmDirectory,
   PAGE_SIZE,
+  SEARCH_URL_DEBOUNCE_MS,
 } from "@/components/home/useFarmDirectory";
 import {
   DEFAULT_DIRECTORY_PARAMS,
@@ -83,6 +84,13 @@ afterEach(() => {
   router.refresh.mockClear();
   searchParamsState.value = "";
 });
+
+/** Search-only URL writes are debounced; a focusout flushes them at once. */
+function flushSearchUrl() {
+  act(() => {
+    document.dispatchEvent(new FocusEvent("focusout"));
+  });
+}
 
 describe("useFarmDirectory", () => {
   it("starts with every farm visible and no active filters", async () => {
@@ -559,6 +567,7 @@ describe("server commit reconciliation", () => {
     });
     await act(async () => {});
     act(() => result.current.setSearchTerm("zzz"));
+    flushSearchUrl();
     await act(async () => {});
     expect(window.location.search).toBe("?q=zzz");
     rerender({ farms: ALL_FARMS, params: P_DEFAULTS_COPY, narrowed: false });
@@ -681,6 +690,7 @@ describe("server commit reconciliation", () => {
       });
       await act(async () => {});
       act(() => result.current.setSearchTerm("Berghof"));
+      flushSearchUrl();
       await act(async () => {});
       expect(window.location.search).toBe("?q=Berghof");
       // Next mirrors our own native history write: not an external change.
@@ -704,14 +714,123 @@ describe("server commit reconciliation", () => {
       });
       await act(async () => {});
       act(() => result.current.setSearchTerm("Ber"));
+      flushSearchUrl();
       await act(async () => {});
       act(() => result.current.setSearchTerm("Berg"));
+      flushSearchUrl();
       await act(async () => {});
       expect(window.location.search).toBe("?q=Berg");
       // The router catches up late with the earlier write.
       await routerReports(rerender, "q=Ber");
       expect(result.current.searchTerm).toBe("Berg");
       expect(window.location.search).toBe("?q=Berg");
+    });
+  });
+});
+
+describe("search → URL debounce (A4b)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("waits for a pause in typing before writing the search", async () => {
+    const { result } = await setup();
+    vi.useFakeTimers();
+    act(() => result.current.setSearchTerm("h"));
+    act(() => result.current.setSearchTerm("ho"));
+    act(() => result.current.setSearchTerm("hof"));
+    expect(window.location.search).toBe("");
+    act(() => vi.advanceTimersByTime(SEARCH_URL_DEBOUNCE_MS - 1));
+    expect(window.location.search).toBe("");
+    act(() => vi.advanceTimersByTime(1));
+    expect(window.location.search).toBe("?q=hof");
+  });
+
+  it("flushes on focusout and on Enter", async () => {
+    const { result } = await setup();
+    vi.useFakeTimers();
+    act(() => result.current.setSearchTerm("hof"));
+    flushSearchUrl();
+    expect(window.location.search).toBe("?q=hof");
+
+    act(() => result.current.setSearchTerm("meier"));
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    });
+    expect(window.location.search).toBe("?q=meier");
+  });
+
+  it("writes other filters immediately, carrying the latest search", async () => {
+    const { result } = await setup();
+    vi.useFakeTimers();
+    act(() => result.current.setSearchTerm("hof"));
+    act(() => result.current.setSelectedCanton("BE"));
+    expect(new URLSearchParams(window.location.search).get("q")).toBe("hof");
+    expect(new URLSearchParams(window.location.search).get("canton")).toBe(
+      "BE",
+    );
+  });
+
+  it("cancels (never flushes) a pending write on popstate", async () => {
+    const { result } = await setup();
+    vi.useFakeTimers();
+    act(() => result.current.setSearchTerm("hof"));
+    // Back lands on an entry with its own query.
+    window.history.replaceState(null, "", "/?canton=ZH");
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    act(() => vi.advanceTimersByTime(SEARCH_URL_DEBOUNCE_MS * 2));
+    expect(window.location.search).toBe("?canton=ZH");
+  });
+
+  it("never writes onto a different page, even if a flush slips through", async () => {
+    const { result } = await setup();
+    vi.useFakeTimers();
+    act(() => result.current.setSearchTerm("hof"));
+    // The route changed under us without a popstate the hook saw.
+    window.history.replaceState(null, "", "/saved");
+    flushSearchUrl();
+    expect(window.location.pathname).toBe("/saved");
+    expect(window.location.search).toBe("");
+  });
+
+  it("cancels a pending write on unmount", async () => {
+    const { result, unmount } = await setup();
+    vi.useFakeTimers();
+    const before = window.location.href;
+    act(() => result.current.setSearchTerm("hof"));
+    // Same pathname: only the unmount cancellation can stop this write (the
+    // pathname guard is covered by the test above).
+    unmount();
+    act(() => vi.advanceTimersByTime(SEARCH_URL_DEBOUNCE_MS * 2));
+    expect(window.location.href).toBe(before);
+  });
+});
+
+describe("single pass over a pre-sorted directory (A4a)", () => {
+  it("keeps the sort order through filtering", async () => {
+    const { result } = await setup();
+    act(() => result.current.setSortOption("name"));
+    act(() => result.current.setSearchTerm("hof"));
+    await waitFor(() =>
+      expect(result.current.visibleFarms.map((f) => f.name)).toEqual([
+        "Bauernhof Rossi",
+        "Hof Meier",
+        "Hof Müller",
+      ]),
+    );
+  });
+
+  it("computes disjunctive facets in the same pass", async () => {
+    const { result } = await setup();
+    act(() => result.current.setSelectedCanton("BE"));
+    act(() => result.current.setSearchTerm("hof"));
+    await waitFor(() => {
+      // Canton counts ignore the canton filter itself…
+      expect(result.current.cantonCounts.BE).toBe(2);
+      expect(result.current.cantonCounts.ZH).toBe(1);
+      // …category counts honour it.
+      expect(result.current.categoryCounts["Gemüse"]).toBe(2);
+      expect(result.current.visibleFarms.map((f) => f.id)).toEqual(["1", "2"]);
     });
   });
 });

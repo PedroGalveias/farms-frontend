@@ -13,7 +13,10 @@
  *
  * - load:       TTFB, FCP, LCP (+ the LCP element) on `/`. LCP was hidden
  *               behind <Reveal> until hydration plus a 0.9 s fade (A3).
- * - typing:     Event Timing durations for keystrokes in the directory search.
+ * - typing:     Event Timing durations for keystrokes in the directory search,
+ *               main-thread and script time over the whole typing run (the
+ *               deferred filter render is in no key event), and how many
+ *               history writes (= Next router updates) it caused (A4).
  * - nav:        click → URL change → pointer-up event duration, per side-rail
  *               hop, plus any View Transition freeze (A1; should be none).
  * - sameHop:    `/?canton=BE` → logo click → `/` (S3: was a 1.2 s freeze).
@@ -56,8 +59,15 @@ await page.addInitScript(() => {
     lcp: [],
     vt: [],
     htmlStyleWrites: 0,
+    historyWrites: 0,
   };
   const P = w.__probe;
+  // Every replaceState is a router-state update in Next (A4b counts them).
+  const replace = history.replaceState.bind(history);
+  history.replaceState = (...args) => {
+    P.historyWrites++;
+    return replace(...args);
+  };
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) {
       P.events.push({ name: e.name, duration: Math.round(e.duration) });
@@ -148,10 +158,28 @@ const search = page
 if (await search.count()) {
   await search.click();
   await reset(["events", "longTasks"]);
+  await page.evaluate(() => {
+    window.__probe.historyWrites = 0;
+  });
+  // Main-thread time spent while typing — the deferred filter render is not
+  // part of any key event, so Event Timing alone cannot see it.
+  await cdp.send("Performance.enable");
+  const metric = async (name) =>
+    (await cdp.send("Performance.getMetrics")).metrics.find(
+      (m) => m.name === name,
+    )?.value ?? 0;
+  const taskBefore = await metric("TaskDuration");
+  const scriptBefore = await metric("ScriptDuration");
   await search.pressSequentially("apfel bern", { delay: 120 });
   for (let i = 0; i < 10; i++)
     await page.keyboard.press("Backspace", { delay: 120 });
   await page.waitForTimeout(1200);
+  const taskMs = Math.round(
+    ((await metric("TaskDuration")) - taskBefore) * 1000,
+  );
+  const scriptMs = Math.round(
+    ((await metric("ScriptDuration")) - scriptBefore) * 1000,
+  );
   const p = await probe();
   out.typing = {
     ...stats(
@@ -162,6 +190,9 @@ if (await search.count()) {
         .map((e) => e.duration),
     ),
     longTasks: p.longTasks.length,
+    mainThreadMs: taskMs,
+    scriptMs,
+    historyWrites: p.historyWrites,
   };
 }
 

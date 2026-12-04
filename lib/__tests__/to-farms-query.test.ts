@@ -81,23 +81,17 @@ describe("toFarmsQuery", () => {
     expect(toFarmsQuery(params({ radiusKm: 25 }))).toEqual({});
   });
 
-  it.each([
-    ["name", { sort: "name" }],
-    ["canton", { sort: "canton" }],
-    ["newest", {}],
-  ] as const)("maps the %s sort", (sortOption, expected) => {
-    // `newest` is the backend default; omitting it keeps the default view on
-    // one cache key rather than two identical ones.
-    expect(toFarmsQuery(params({ sortOption }))).toEqual(expected);
-  });
+  it.each(["name", "canton", "newest"] as const)(
+    "never sends the %s sort (the client re-sorts; one cache key per set)",
+    (sortOption) => {
+      expect(toFarmsQuery(params({ sortOption }))).toEqual({});
+    },
+  );
 });
 
 describe("narrowsTheDirectory", () => {
   it("is true only when the result set actually shrinks", () => {
     expect(narrowsTheDirectory({})).toBe(false);
-    // Sorting reorders; it does not narrow, so the list is still every farm and
-    // is safe to write to the offline cache.
-    expect(narrowsTheDirectory({ sort: "name" })).toBe(false);
     expect(narrowsTheDirectory({ canton: "BE" })).toBe(true);
     expect(narrowsTheDirectory({ categories: ["fruits"] })).toBe(true);
     expect(narrowsTheDirectory({ categories: [] })).toBe(false);

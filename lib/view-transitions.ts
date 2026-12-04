@@ -7,7 +7,10 @@ import { flushSync } from "react-dom";
 import { prefersReducedMotion } from "@/lib/motion";
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (callback: () => void) => { finished: Promise<void> };
+  startViewTransition?: (callback: () => void) => {
+    finished: Promise<void>;
+    skipTransition?: () => void;
+  };
 };
 
 /** Runtime capability check (feature detection, not UA sniffing). */
@@ -42,6 +45,10 @@ export function shouldAnimateViewTransitions(): boolean {
  * the browser would see a duplicate view-transition-name and abort the
  * transition ("Transition was aborted because of invalid state").
  */
+/** How long a morph may hold the frame before the update is applied without
+ *  it. A healthy transition reaches its callback within a frame or two. */
+export const VIEW_TRANSITION_STALL_MS = 300;
+
 export function runViewTransition(
   update: () => void,
   morphEl?: HTMLElement | null,
@@ -55,21 +62,52 @@ export function runViewTransition(
     morphEl.style.viewTransitionName = "qs-farm";
   }
 
-  const transition = (document as ViewTransitionDocument).startViewTransition!(
-    () => {
-      flushSync(update);
-      // Clear before the NEW state is captured — the destination (e.g. the
-      // detail sheet) is the only "qs-farm" in the new snapshot.
-      if (morphEl) {
-        morphEl.style.viewTransitionName = "";
-      }
-    },
-  );
-
-  // Backstop for aborted/skipped transitions.
-  transition.finished.finally(() => {
+  let updated = false;
+  const unname = () => {
     if (morphEl) {
       morphEl.style.viewTransitionName = "";
     }
-  });
+  };
+  const apply = (sync: boolean) => {
+    if (updated) return;
+    updated = true;
+    if (sync) {
+      flushSync(update);
+    } else {
+      update();
+    }
+  };
+
+  const transition = (document as ViewTransitionDocument).startViewTransition!(
+    () => {
+      apply(true);
+      // Clear before the NEW state is captured — the destination (e.g. the
+      // detail sheet) is the only "qs-farm" in the new snapshot.
+      unname();
+    },
+  );
+
+  // WebKit captures the old state on the next rendering update but does not
+  // always schedule one; on an idle page (nothing animating) the callback
+  // then waited ~5 s and the detail sheet opened late or not at all
+  // (iPad/iPhone Safari). Ask for a frame, and never let the morph hold the
+  // state change hostage: the change is the point, the morph is decoration.
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => {});
+  }
+  const stall = window.setTimeout(() => {
+    if (updated) return;
+    transition.skipTransition?.();
+    apply(false);
+    unname();
+  }, VIEW_TRANSITION_STALL_MS);
+
+  // Backstop for aborted/skipped transitions, including one dropped without
+  // its callback ever running.
+  const settle = () => {
+    window.clearTimeout(stall);
+    unname();
+    apply(false);
+  };
+  transition.finished.then(settle, settle);
 }

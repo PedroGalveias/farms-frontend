@@ -70,7 +70,9 @@ const FARMS = [
 // off-screen cards, long scrolls. Deterministic (no randomness) so runs are
 // reproducible; the 5 handcrafted farms above stay first so name-based specs
 // keep working.
-const GENERATED_COUNT = 235;
+// MOCK_FARM_COUNT scales the generated set for perf probes (production has
+// ~3150 farms); the e2e suite relies on the default.
+const GENERATED_COUNT = Number(process.env.MOCK_FARM_COUNT ?? 235);
 const GEN_CANTONS = [
   ["BE", "46.95", "7.45"],
   ["ZH", "47.38", "8.54"],

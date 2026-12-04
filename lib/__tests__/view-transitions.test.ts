@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runViewTransition } from "@/lib/view-transitions";
+import {
+  runViewTransition,
+  VIEW_TRANSITION_STALL_MS,
+} from "@/lib/view-transitions";
 
 describe("runViewTransition", () => {
   const realMatchMedia = window.matchMedia;
@@ -51,5 +54,96 @@ describe("runViewTransition", () => {
     expect(nameWhenUpdateRan).toBe("qs-farm");
     // …and it was cleared before the NEW snapshot (no duplicate name).
     expect(el.style.viewTransitionName).toBe("");
+  });
+
+  it("still applies the update when the browser drops the transition", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+    } as unknown as MediaQueryList);
+    const el = document.createElement("div");
+    const update = vi.fn();
+    // A transition that finishes without ever invoking its callback.
+    (document as { startViewTransition?: unknown }).startViewTransition =
+      () => ({
+        finished: Promise.resolve(),
+      });
+
+    runViewTransition(update, el);
+    expect(update).not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(el.style.viewTransitionName).toBe("");
+  });
+
+  it("never applies the update twice", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+    } as unknown as MediaQueryList);
+    const update = vi.fn();
+    (document as { startViewTransition?: unknown }).startViewTransition = (
+      cb: () => void,
+    ) => {
+      cb();
+      return { finished: Promise.reject(new Error("aborted")) };
+    };
+
+    runViewTransition(update);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies the update without the morph when the transition stalls", () => {
+    vi.useFakeTimers();
+    try {
+      window.matchMedia = vi.fn().mockReturnValue({
+        matches: false,
+      } as unknown as MediaQueryList);
+      const el = document.createElement("div");
+      const update = vi.fn();
+      const skipTransition = vi.fn();
+      // Never calls back, never finishes (WebKit waiting for a frame).
+      (document as { startViewTransition?: unknown }).startViewTransition =
+        () => ({ finished: new Promise(() => {}), skipTransition });
+
+      runViewTransition(update, el);
+      vi.advanceTimersByTime(VIEW_TRANSITION_STALL_MS - 1);
+      expect(update).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(skipTransition).toHaveBeenCalledTimes(1);
+      expect(el.style.viewTransitionName).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not skip a transition that reached its callback", () => {
+    vi.useFakeTimers();
+    try {
+      window.matchMedia = vi.fn().mockReturnValue({
+        matches: false,
+      } as unknown as MediaQueryList);
+      const update = vi.fn();
+      const skipTransition = vi.fn();
+      (document as { startViewTransition?: unknown }).startViewTransition = (
+        cb: () => void,
+      ) => {
+        cb();
+        return { finished: new Promise(() => {}), skipTransition };
+      };
+
+      runViewTransition(update);
+      vi.advanceTimersByTime(VIEW_TRANSITION_STALL_MS * 2);
+
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(skipTransition).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
