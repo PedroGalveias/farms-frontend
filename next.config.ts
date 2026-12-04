@@ -59,6 +59,14 @@ const nextConfig: NextConfig = {
   // streams.
   cacheComponents: true,
 
+  // The app renders plain <img> everywhere (see FarmDetail: next/image would
+  // need a domain allowlist for farm-supplied URLs), so the /_next/image
+  // optimizer is pure attack surface — it carried RCE and SSRF advisories in
+  // Next 16.x. `unoptimized` makes the endpoint 404 instead of fetching and
+  // transcoding arbitrary images. Re-enable only together with next/image and
+  // a strict `images.remotePatterns` allowlist.
+  images: { unoptimized: true },
+
   // Serves app/global-not-found.tsx for URLs that match no route at all. Before
   // this, that job needed an app/[lang]/[...rest] catch-all, which cannot be
   // prerendered under Cache Components — see the file's own note.
