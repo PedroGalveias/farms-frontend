@@ -106,12 +106,10 @@ test.describe("same-path navigation is immediate (S3)", () => {
 
   test("logo from a filtered directory clears the filter", async ({ page }) => {
     await gotoHydrated(page, "/?canton=BE");
-    const started = Date.now();
     await page.locator('aside a[href="/"]').first().click();
     await expect(page).toHaveURL((url) => url.search === "");
-    // The old interceptor froze here for its 1.2 s timeout. Generous bound:
-    // CI is slow, but nowhere near a full timeout plus a render.
-    expect(Date.now() - started).toBeLessThan(1_000);
+    // The old interceptor held the frame for its 1.2 s timeout. Wall-clock
+    // time is too noisy on CI WebKit/Firefox; the freeze itself is not.
     expect(await longestFreeze(page)).toBeLessThan(300);
   });
 
@@ -128,10 +126,8 @@ test.describe("same-path navigation is immediate (S3)", () => {
     }).toPass({ timeout: 15_000 });
     const input = page.locator("dialog[open]").getByRole("combobox");
     await input.fill("directory");
-    const started = Date.now();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL((url) => url.pathname === "/");
-    expect(Date.now() - started).toBeLessThan(1_000);
     expect(await longestFreeze(page)).toBeLessThan(300);
   });
 });

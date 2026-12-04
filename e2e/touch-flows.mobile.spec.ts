@@ -37,7 +37,8 @@ test.describe("mobile chrome & navigation", () => {
   test("opening a farm shows the detail sheet, and it dismisses", async ({
     page,
   }) => {
-    await page.goto("/");
+    // Cards paint before hydration; a tap that lands earlier does nothing.
+    await gotoHydrated(page, "/");
     await page.waitForLoadState("networkidle");
 
     // Each farm card carries a full-bleed "View details: <name>" overlay button.
