@@ -5,6 +5,24 @@ import { ArrowUpRight } from "lucide-react";
 import GitHubIcon from "@/components/icons/GitHubIcon";
 import { useT } from "@/components/i18n/LanguageProvider";
 import { APP_VERSION } from "@/lib/version";
+import { useSyncExternalStore } from "react";
+
+const BUILD_YEAR = process.env.NEXT_PUBLIC_BUILD_YEAR ?? "";
+const subscribeNever = () => () => {};
+const currentYear = () => String(new Date().getFullYear());
+const buildYear = () => BUILD_YEAR || currentYear();
+
+/**
+ * The server (and hydration) render the build year, inlined at build time; the
+ * browser then switches to the live year. Calling `new Date()` during a
+ * prerender instead makes Cache Components bail the whole enclosing Suspense
+ * boundary out to client rendering — on /quick-search that was the entire
+ * page. useSyncExternalStore's server snapshot keeps hydration consistent even
+ * when a deploy outlives New Year, so no suppressHydrationWarning is needed.
+ */
+function CopyrightYear() {
+  return useSyncExternalStore(subscribeNever, currentYear, buildYear);
+}
 
 const FARMS_SERVICE_REPO = "https://github.com/PedroGalveias/farms";
 const FARMS_FRONTEND_REPO = "https://github.com/PedroGalveias/farms-frontend";
@@ -88,12 +106,8 @@ export default function SiteFooter() {
 
         <div className="mt-6 flex flex-col gap-2 border-t border-line/70 pt-6 text-xs text-ink/60 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-2">
-            {/* Prerendered pages keep their build year until the next deploy,
-                while the browser renders the current one. Without this a
-                deploy that spans New Year makes React discard the server HTML
-                and re-render the tree on the client. */}
-            <span suppressHydrationWarning>
-              © {new Date().getFullYear()} farms
+            <span>
+              © <CopyrightYear /> farms
             </span>
             <span
               className="inline-flex items-center rounded-chip bg-pine-surface px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white"
