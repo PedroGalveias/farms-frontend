@@ -55,8 +55,10 @@ export function runViewTransition(
     morphEl.style.viewTransitionName = "qs-farm";
   }
 
+  let updated = false;
   const transition = (document as ViewTransitionDocument).startViewTransition!(
     () => {
+      updated = true;
       flushSync(update);
       // Clear before the NEW state is captured — the destination (e.g. the
       // detail sheet) is the only "qs-farm" in the new snapshot.
@@ -66,10 +68,18 @@ export function runViewTransition(
     },
   );
 
-  // Backstop for aborted/skipped transitions.
-  transition.finished.finally(() => {
+  // Backstop for aborted/skipped transitions. WebKit can drop a transition
+  // without ever calling its update callback (seen on iPad/iPhone Safari:
+  // the page froze ~4 s, then the detail sheet never opened). The state
+  // change is the point; the morph is decoration — so apply it regardless.
+  const settle = () => {
     if (morphEl) {
       morphEl.style.viewTransitionName = "";
     }
-  });
+    if (!updated) {
+      updated = true;
+      update();
+    }
+  };
+  transition.finished.then(settle, settle);
 }

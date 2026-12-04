@@ -52,4 +52,44 @@ describe("runViewTransition", () => {
     // …and it was cleared before the NEW snapshot (no duplicate name).
     expect(el.style.viewTransitionName).toBe("");
   });
+
+  it("still applies the update when the browser drops the transition", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+    } as unknown as MediaQueryList);
+    const el = document.createElement("div");
+    const update = vi.fn();
+    // A transition that finishes without ever invoking its callback.
+    (document as { startViewTransition?: unknown }).startViewTransition =
+      () => ({
+        finished: Promise.resolve(),
+      });
+
+    runViewTransition(update, el);
+    expect(update).not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(el.style.viewTransitionName).toBe("");
+  });
+
+  it("never applies the update twice", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+    } as unknown as MediaQueryList);
+    const update = vi.fn();
+    (document as { startViewTransition?: unknown }).startViewTransition = (
+      cb: () => void,
+    ) => {
+      cb();
+      return { finished: Promise.reject(new Error("aborted")) };
+    };
+
+    runViewTransition(update);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(update).toHaveBeenCalledTimes(1);
+  });
 });
