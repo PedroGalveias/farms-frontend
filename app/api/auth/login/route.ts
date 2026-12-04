@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getFarmsApiBaseUrl } from "@/lib/backend";
 import { isSameOrigin } from "@/lib/auth";
+import { authUserBody, relayJson, relaySetCookies } from "@/lib/bff";
 
 const TIMEOUT_MS = 8000;
 
-// Relay credentials to the backend; on success copy the backend's httpOnly
-// session cookie onto our (same-origin) response so the browser stores it for
-// this origin. The cookie value is never exposed to client JS.
+// Relay credentials to the backend; on success re-issue the backend's
+// httpOnly session cookie on our (same-origin) response so the browser stores
+// it for this origin. The cookie value is never exposed to client JS.
 export async function POST(req: NextRequest) {
   if (!isSameOrigin(req)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -28,17 +29,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const res = new NextResponse(await backendRes.text(), {
-    status: backendRes.status,
-    headers: {
-      "Content-Type":
-        backendRes.headers.get("content-type") ?? "application/json",
-    },
-  });
-
-  for (const cookie of backendRes.headers.getSetCookie()) {
-    res.headers.append("set-cookie", cookie);
-  }
+  // Only the user fields the client reads, and the session cookie re-issued
+  // with this site's attributes (audit B4a/b).
+  const res = await relayJson(backendRes, authUserBody);
+  relaySetCookies(backendRes, res, req.nextUrl);
 
   return res;
 }

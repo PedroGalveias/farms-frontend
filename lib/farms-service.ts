@@ -625,8 +625,8 @@ export async function getFarmTaxonomy(
  * Returns `null` rather than throwing when the endpoint is missing, slow or
  * malformed. That is the point of it: facets are an optimisation, and a
  * directory that falls back to counting the farms it already has is strictly
- * better than one that errors. The backend deploys separately, so a frontend
- * release must not require the endpoint to exist yet.
+ * better than one that errors. The backend serves the endpoint; the null path
+ * is defensive, for when it is slow, down or returns something malformed.
  *
  * Tagged with the farm list as well, because creating a farm changes both — a
  * new farm that did not move its canton's count would be a visible lie.

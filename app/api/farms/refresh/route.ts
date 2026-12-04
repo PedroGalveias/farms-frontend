@@ -13,13 +13,11 @@ const EXPIRE_NOW = { expire: 0 };
 
 /** Bust the server-side directory snapshot before the client refreshes it. */
 export async function POST(request: Request) {
-  // Browsers always send Origin on a POST from fetch(), so a request carrying
-  // neither Origin nor Referer is not the Refresh button. This (like the
-  // throttle) is defence in depth against casual cache-busting, not an
-  // authentication boundary: both headers can be forged by non-browser clients.
-  const hasProvenance =
-    request.headers.has("origin") || request.headers.has("referer");
-  if (!hasProvenance || !isSameOrigin(request)) {
+  // isSameOrigin refuses a POST with no browser provenance (no Origin, no
+  // Sec-Fetch-Site), so this is not the Refresh button. Like the throttle, it
+  // is defence in depth against casual cache-busting, not an authentication
+  // boundary: the headers can be forged by non-browser clients.
+  if (!isSameOrigin(request)) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
 

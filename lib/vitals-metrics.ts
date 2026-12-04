@@ -222,3 +222,14 @@ export function recorderFor(histograms: VitalHistograms): Recorder {
     histograms[metric].record(value, attributes);
   };
 }
+
+/**
+ * Bound a reported value to what the metric can plausibly be (audit B6): CLS
+ * is unitless and stays under 10 in practice; the timings are capped at a
+ * minute. Out-of-range values are clamped rather than dropped, so a genuinely
+ * awful page still lands in the worst bucket instead of vanishing.
+ */
+export function clampVital(metric: VitalMetric, value: number): number {
+  const max = metric === "CLS" ? 10 : 60_000;
+  return Math.min(Math.max(value, 0), max);
+}

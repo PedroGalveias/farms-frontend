@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getFarmsApiBaseUrl } from "@/lib/backend";
 import { SESSION_COOKIE_NAME, isSameOrigin } from "@/lib/auth";
+import { normalizeSetCookie } from "@/lib/bff";
 
 const TIMEOUT_MS = 8000;
 
@@ -28,7 +29,8 @@ export async function POST(req: NextRequest) {
 
   const res = new NextResponse(null, { status: status === 0 ? 200 : status });
   for (const cookie of setCookies) {
-    res.headers.append("set-cookie", cookie);
+    const normalized = normalizeSetCookie(cookie, req.nextUrl);
+    if (normalized) res.headers.append("set-cookie", normalized);
   }
   res.cookies.set(SESSION_COOKIE_NAME, "", { maxAge: 0, path: "/" });
   return res;
