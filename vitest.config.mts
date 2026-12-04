@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import thresholds from "./coverage-thresholds.json" with { type: "json" };
 
 export default defineConfig({
   plugins: [react()],
@@ -33,69 +34,35 @@ export default defineConfig({
       // text/text-summary for the CI log; json + json-summary feed the PR
       // coverage-report comment; html is the browsable local report.
       reporter: ["text", "text-summary", "json", "json-summary", "html"],
-      // Scope coverage to the modules that are actually under test so the
-      // percentage is meaningful and the thresholds below are enforceable.
-      // Presentational/animation components are excluded until they get tests.
+      // Whole-app scope: every module under app/, components/ and lib/, plus
+      // the proxy and the service worker. Excluded, and why:
+      // - server page/layout/loading entries and OG/icon image routes render
+      //   on the server and are exercised by the Playwright suites instead;
+      // - lib/messages is translation data, not logic;
+      // - haptics-lab is a dev-only playground.
       include: [
-        "lib/quick-search.ts",
-        "lib/categories.ts",
-        "lib/products.ts",
-        "lib/seasonal.ts",
-        "lib/geolocation.ts",
-        "lib/farms.ts",
-        "lib/map.ts",
-        "lib/directory.ts",
-        "lib/share.ts",
-        "lib/personalization.ts",
-        "lib/search-stats.ts",
-        "lib/collections.ts",
-        "lib/farm-form.ts",
-        "lib/export.ts",
-        "lib/directions.ts",
-        "lib/offline-farms.ts",
-        "lib/trip.ts",
-        "lib/seasonal-reminders.ts",
-        "lib/command.ts",
-        "lib/platform.ts",
-        "lib/view-transitions.ts",
-        "lib/shortcuts.ts",
-        "lib/haptics.ts",
-        "lib/sound.ts",
-        "lib/motion.ts",
-        "lib/i18n.ts",
-        "app/api/health/route.ts",
-        "components/ui/HapticTap.tsx",
-        "components/motion/MotionPrompt.tsx",
-        "components/motion/Reveal.tsx",
-        "components/FarmCard.tsx",
-        "components/FarmsMap.tsx",
-        "components/DirectoryToolbar.tsx",
-        "components/saved/AddToCollectionMenu.tsx",
-        "components/home/HeroLivePanel.tsx",
-        "components/MobileTabBar.tsx",
-        "components/NearestFarmCard.tsx",
-        "components/OfflineChip.tsx",
-        "components/ui/BottomSheet.tsx",
-        "components/GoBackButton.tsx",
-        "components/CopyButton.tsx",
-        "components/ShareButton.tsx",
-        "components/personalization/RecentlyViewedStrip.tsx",
-        "components/saved/SavedView.tsx",
-        "components/home/useFarmDirectory.ts",
-        "components/theme/ThemeProvider.tsx",
-        "components/i18n/LocalizedLink.tsx",
-        "components/settings/SettingsView.tsx",
-        "lib/suncycle.ts",
-        "lib/product-pages.ts",
-        "components/i18n/LanguageProvider.tsx",
+        "app/**/*.{ts,tsx}",
+        "components/**/*.{ts,tsx}",
+        "lib/**/*.{ts,tsx}",
+        "proxy.ts",
+        "public/sw.js",
       ],
-      // CI fails if coverage of the scoped code regresses below these floors.
-      thresholds: {
-        statements: 92,
-        branches: 84,
-        functions: 92,
-        lines: 93,
-      },
+      exclude: [
+        "**/*.d.ts",
+        "**/__tests__/**",
+        "**/*.test.*",
+        "app/**/page.tsx",
+        "app/**/layout.tsx",
+        "app/**/loading.tsx",
+        "app/**/opengraph-image.tsx",
+        "app/apple-icon.tsx",
+        "app/**/haptics-lab/**",
+        "lib/messages/**",
+      ],
+      // CI fails if coverage drops below these floors. They only ever go up:
+      // `npm run coverage:ratchet` raises them to the measured totals, and CI
+      // rejects a PR that lowers them (scripts/coverage-ratchet.mjs).
+      thresholds,
     },
   },
 });

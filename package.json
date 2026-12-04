@@ -24,6 +24,7 @@
     "test:watch": "vitest",
     "pretest:coverage": "npm run check:runtime",
     "test:coverage": "vitest run --coverage",
+    "coverage:ratchet": "node scripts/coverage-ratchet.mjs update",
     "test:e2e": "playwright test",
     "perf:probe": "node scripts/perf-probe.mjs",
     "format": "prettier --write .",
