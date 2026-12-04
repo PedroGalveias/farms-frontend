@@ -5,7 +5,7 @@ import { Keyboard } from "lucide-react";
 import { GO_SHORTCUTS, gChordHref } from "@/lib/shortcuts";
 import { useT } from "@/components/i18n/LanguageProvider";
 import { useModKey } from "@/components/command/useModKey";
-import { useViewTransitionNavigate } from "@/components/transitions/ViewTransitions";
+import { useLocalizedNavigate } from "@/components/i18n/useLocalizedNavigate";
 
 const OPEN_EVENT = "farms:shortcuts-open";
 // How long after pressing `g` the second key still completes the chord.
@@ -28,7 +28,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
 export default function KeyboardShortcuts() {
   const t = useT();
   const mod = useModKey();
-  const navigate = useViewTransitionNavigate();
+  const navigate = useLocalizedNavigate();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pendingGAt = useRef(0);
   const [open, setOpen] = useState(false);

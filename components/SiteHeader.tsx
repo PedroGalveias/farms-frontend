@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { Settings } from "lucide-react";
 import Logo from "@/components/Logo";
 import LanguageMenu from "@/components/LanguageMenu";
-import ThemeToggle from "@/components/ThemeToggle";
 import AccountMenu from "@/components/auth/AccountMenu";
 import { useT } from "@/components/i18n/LanguageProvider";
 import SettingsLink from "@/components/settings/SettingsLink";
@@ -43,7 +42,7 @@ export default function SiteHeader() {
             idPrefix="hdr"
           />
           {/* Below 360px (iPhone SE, small Android) the brand wordmark plus
-              four utilities overflow the pill — measured, not guessed: the
+              (then) four utilities overflowed the pill — measured, not guessed: the
               settings gear landed outside it and the page scrolled sideways.
               The wordmark is what gives way, because the logo alone still
               identifies the app and a control pushed off the pill does not. */}
@@ -53,7 +52,6 @@ export default function SiteHeader() {
 
         <div className="flex items-center gap-1.5">
           <AccountMenu placement="header" triggerClassName={utilityClassName} />
-          <ThemeToggle />
           <LanguageMenu
             placement="header"
             triggerClassName={utilityClassName}

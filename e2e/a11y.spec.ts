@@ -18,6 +18,11 @@ test.describe("accessibility", () => {
     "DOM-level a11y assertions don't vary by engine",
   );
   test.use({ viewport: { width: 1280, height: 900 } });
+  // Scan every page at rest. Mid-entrance (hero rise-in, Reveal fade, modal
+  // pop) text is partly transparent, and axe then reports a blended colour as
+  // a contrast failure no visitor sees once the motion settles. (page-level
+  // emulateMedia, not test.use: see motion-cursor.spec.)
+  test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: "reduce" }));
 
   // WCAG 2.1 A + AA is the bar the design brief sets (§2 contrast gate).
   const scan = (page: Page) =>
@@ -109,7 +114,9 @@ test.describe("accessibility", () => {
   test("the canton listbox has no violations while open", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
-    const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    const trigger = page
+      .getByRole("button", { name: /^Canton:/ })
+      .and(page.locator('[aria-haspopup="listbox"]'));
     // A click that lands before hydration is simply lost, so this retries —
     // but the trigger is a TOGGLE, so only click while it reports closed.
     // Clicking unconditionally just shuts it again on the next attempt.
@@ -153,7 +160,9 @@ test.describe("accessibility", () => {
     test.slow();
     await page.goto("/");
     await page.waitForLoadState("networkidle");
-    const trigger = page.getByRole("button", { name: "Canton", exact: true });
+    const trigger = page
+      .getByRole("button", { name: /^Canton:/ })
+      .and(page.locator('[aria-haspopup="listbox"]'));
 
     const settle = { timeout: 15_000 };
     const list = page.getByRole("listbox");

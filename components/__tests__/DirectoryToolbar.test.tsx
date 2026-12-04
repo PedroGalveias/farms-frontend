@@ -91,7 +91,7 @@ describe("DirectoryToolbar", () => {
   it("changing the sort fires onSortOptionChange", () => {
     const props = renderToolbar();
     // GlassSelect listbox: open the trigger, click the option.
-    fireEvent.click(screen.getByRole("button", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sort by:/ }));
     fireEvent.click(screen.getByRole("option", { name: /farm name/i }));
     expect(props.onSortOptionChange).toHaveBeenCalledWith("name");
   });
@@ -104,7 +104,7 @@ describe("DirectoryToolbar", () => {
 
   it("selecting a canton fires onSelectedCantonChange", () => {
     const props = renderToolbar();
-    fireEvent.click(screen.getByRole("button", { name: "Canton" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Canton:/ }));
     fireEvent.click(screen.getByRole("option", { name: /BE · Bern/i }));
     expect(props.onSelectedCantonChange).toHaveBeenCalledWith("BE");
   });
@@ -116,7 +116,7 @@ describe("DirectoryToolbar", () => {
       </LanguageProvider>,
     );
     // Options only exist while the listbox is open — check inside it.
-    fireEvent.click(screen.getByRole("button", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sort by:/ }));
     expect(screen.queryByRole("option", { name: /nearest/i })).toBeNull();
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
     rerender(
@@ -124,7 +124,7 @@ describe("DirectoryToolbar", () => {
         <DirectoryToolbar {...makeProps({ locationActive: true })} />
       </LanguageProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sort by:/ }));
     expect(
       screen.getByRole("option", { name: /nearest/i }),
     ).toBeInTheDocument();
@@ -255,7 +255,7 @@ describe("DirectoryToolbar", () => {
         activeFiltersCount: 1,
         selectedCanton: "BE",
       });
-      const chip = screen.getByRole("button", { name: /Bern/ });
+      const chip = screen.getByRole("button", { name: /^Canton: Bern$/ });
       fireEvent.click(chip);
       expect(props.onClearCanton).toHaveBeenCalled();
       expect(props.onReset).not.toHaveBeenCalled();
@@ -269,7 +269,9 @@ describe("DirectoryToolbar", () => {
       });
       // The whole chip row is gated on activeFiltersCount, so stale props
       // must not leak dismissable chips onto an unfiltered directory.
-      expect(screen.queryByRole("button", { name: /Bern/ })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /^Canton: Bern$/ }),
+      ).toBeNull();
     });
   });
 

@@ -16,15 +16,19 @@ import { supportsViewTransitions } from "@/lib/view-transitions";
  * Performance budget (the crash hunt's lessons, applied):
  * - ONE WebGL context for the whole site, quarter-resolution backing store
  *   (it's ambience — soft IS the point) scaled up by the compositor;
- * - 30fps clock, paused while the tab is hidden;
+ * - 30fps clock, paused while hidden, blurred, idle or with no hero in view;
  * - desktop fine-pointer only: touch devices keep the zero-cost CSS orbs;
  * - honours prefers-reduced-motion / the force-motion override (live), and
  *   prefers-reduced-transparency;
  * - if WebGL is unavailable (e.g. Brave shields), the CSS orbs simply stay.
  *
  * While active it sets `html.has-ambient`, which hides the CSS orbs; the
- * canvas mirrors body::after's geometry (overdrawn inset, --orb-y parallax
- * transform) so GlassLight's scroll parallax keeps working untouched.
+ * canvas mirrors body::after's geometry (overdrawn inset) so the swap is
+ * seamless.
+ *
+ * The loop pauses (keeping its last frame on screen) unless a hero marked
+ * `data-ambient-hero` is on screen, the window has focus and there was input
+ * in the last few seconds — see "Pausing" in the effect.
  */
 
 // Backing-store scale (design §3B). Quarter-res in each axis (1/16 of the
@@ -43,6 +47,8 @@ const resolutionScale = () =>
     ? RESOLUTION_SCALE_WIDE
     : RESOLUTION_SCALE_BASE;
 const FRAME_MS = 1000 / 30;
+// No pointer/scroll/key input for this long → the loop rests on its last frame.
+const IDLE_MS = 4000;
 
 // Device tiering (§8): read the coarse capability signals ONCE. Low-end gets
 // the CSS fallback only (never mounts the shader); mid/high run it. This is the
@@ -75,10 +81,7 @@ const FRAG = `
   // §8 uniforms — updates on the existing 30fps loop, no new draws.
   // u_pointer: smoothed cursor in aspect-true px space (x in 0..w, y in 0..1),
   //   centred at (0.5*w, 0.5) when idle. The orbs lean gently toward it.
-  // u_scroll: decaying scroll velocity 0..1 — brightens/quickens the caustics
-  //   so the light "breathes" as the page moves.
   uniform vec2 u_pointer;
-  uniform float u_scroll;
   // u_quality: adaptive-quality knob 0..1 (1 = full). The frame-time sampler
   // thins the caustics first (cheapest visual to lose) before the JS side drops
   // resolution, so a struggling GPU degrades gracefully instead of stuttering.
@@ -138,14 +141,12 @@ const FRAG = `
     // Caustic light drifting across the WHOLE page — sunlight through water
     // on a wall. Two crossing band systems at different scales/speeds so it
     // reads organic; brighter inside the orbs, still present on bare paper.
-    // Scroll-coupled (§8): a little extra phase drift and up to +70% brightness
-    // while the page is moving, decaying back to rest — the caustics "breathe"
-    // with scroll velocity. u_scroll is 0 at rest so the baseline is unchanged.
-    float cs = u_scroll;
-    float c1 = sin((px.x + px.y) * 6.0 + 3.5*noise(px*1.6 + t*0.05) + t*0.22 + cs*2.4);
-    float c2 = sin((px.x - px.y*0.7) * 3.5 + 3.0*noise(px*1.1 - t*0.04) - t*0.15 - cs*1.8);
+    // Deliberately NOT scroll-coupled: light that brightens as you scroll read
+    // as an effect rather than as light, and kept the GPU busy on every scroll.
+    float c1 = sin((px.x + px.y) * 6.0 + 3.5*noise(px*1.6 + t*0.05) + t*0.22);
+    float c2 = sin((px.x - px.y*0.7) * 3.5 + 3.0*noise(px*1.1 - t*0.04) - t*0.15);
     float fil = pow(max(c1, 0.0), 14.0) * 0.6 + pow(max(c2, 0.0), 10.0) * 0.4;
-    fil *= mix(0.17, 0.06, u_dark) * (1.0 + 0.7*cs);
+    fil *= mix(0.17, 0.06, u_dark);
     fil *= 0.45 + 0.55 * smoothstep(0.02, 0.25, alpha);
     fil *= u_quality; // adaptive: thin the caustics under GPU pressure.
     col += mix(vec3(0.55,0.95,0.68), vec3(0.75,0.92,0.5), uv.y) * fil;
@@ -256,7 +257,6 @@ export default function AmbientBackdrop() {
     const uTime = gl.getUniformLocation(prog, "u_time");
     const uDark = gl.getUniformLocation(prog, "u_dark");
     const uPointer = gl.getUniformLocation(prog, "u_pointer");
-    const uScroll = gl.getUniformLocation(prog, "u_scroll");
     const uQuality = gl.getUniformLocation(prog, "u_quality");
 
     // The CSS orbs are off while the living layer runs.
@@ -290,19 +290,10 @@ export default function AmbientBackdrop() {
       pTargetX = ((e.clientX - rect.left) / rect.width) * aspect();
       pTargetY = 1 - (e.clientY - rect.top) / rect.height;
     };
-    // Scroll velocity 0..1, ramped on scroll and decayed each frame.
-    let scrollVel = 0;
-    let lastScrollY = window.scrollY;
-    const onScroll = () => {
-      const dy = Math.abs(window.scrollY - lastScrollY);
-      lastScrollY = window.scrollY;
-      scrollVel = Math.min(1, scrollVel + dy / 600);
-    };
     // Theme cross-fade: u_dark is lerped, not hard-switched, so a theme/sun-cycle
     // flip reads as the room's light changing (~600ms) rather than a snap.
     let darkCur = document.documentElement.classList.contains("dark") ? 1 : 0;
     window.addEventListener("pointermove", onPointer, { passive: true });
-    window.addEventListener("scroll", onScroll, { passive: true });
 
     const resize = () => {
       const scale = resolutionScale() * resMul;
@@ -321,12 +312,37 @@ export default function AmbientBackdrop() {
     let raf = 0;
     let last = 0;
     let running = true;
+    let frames = 0;
+
+    // ── Pausing ──────────────────────────────────────────────────────────────
+    // The canvas keeps showing its last frame when nothing redraws it, so the
+    // loop only needs to run while the light is actually worth animating:
+    // a page with a hero ([data-ambient-hero]) that is on screen, a window
+    // with focus, and input within the last IDLE_MS. Every other route paints
+    // one frame and rests. `forceUntil` lets a theme flip or resize finish its
+    // redraw regardless. `data-state` exposes the result to the perf probe.
+    let lastInput = performance.now();
+    let forceUntil = 0;
+    let lastWakeCheck = 0;
+    const heroOnScreen = () => {
+      const hero = document.querySelector("[data-ambient-hero]");
+      if (!hero) return false;
+      const rect = hero.getBoundingClientRect();
+      return rect.bottom > 0 && rect.top < window.innerHeight;
+    };
+    const wantsToRun = (now: number) =>
+      now < forceUntil ||
+      (!document.hidden &&
+        document.hasFocus() &&
+        now - lastInput < IDLE_MS &&
+        heroOnScreen());
 
     const loop = (now: number) => {
       if (!running) return;
       raf = requestAnimationFrame(loop);
       if (now - last < FRAME_MS) return; // 30fps clock
       last = now;
+      frames++;
       resize();
       gl.uniform1f(uTime, (now - start) / 1000);
       // Smooth the pointer toward its target (~frame-rate-independent enough at
@@ -334,9 +350,6 @@ export default function AmbientBackdrop() {
       pCurX += (pTargetX - pCurX) * 0.12;
       pCurY += (pTargetY - pCurY) * 0.12;
       gl.uniform2f(uPointer, pCurX, pCurY);
-      // Decay scroll velocity toward rest; ~0.85/frame settles in ~0.4s.
-      scrollVel *= 0.85;
-      gl.uniform1f(uScroll, scrollVel);
       // Lerp u_dark toward the live theme — 0.12/frame ≈ 600ms cross-fade.
       darkCur += ((isDark() ? 1 : 0) - darkCur) * 0.12;
       gl.uniform1f(uDark, darkCur);
@@ -344,6 +357,11 @@ export default function AmbientBackdrop() {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      if (!wantsToRun(now)) {
+        stop();
+        return;
+      }
 
       // Adaptive-quality sampler: once per ~1s window, read effective fps and
       // step quality down (thin caustics → drop resolution) or back up.
@@ -364,19 +382,49 @@ export default function AmbientBackdrop() {
       }
     };
 
+    const setState = (state: "running" | "paused") => {
+      canvas.dataset.state = state;
+      canvas.dataset.frames = String(frames);
+    };
     const play = () => {
       if (running) return;
       running = true;
+      // Restart the adaptive-quality window: a long pause is not a slow frame.
+      winFrames = 0;
+      winStart = performance.now();
+      setState("running");
       raf = requestAnimationFrame(loop);
     };
-    const stop = () => {
+    function stop() {
       running = false;
       cancelAnimationFrame(raf);
+      setState("paused");
+    }
+    // Input wakes the loop. Throttled while paused: the hero check reads
+    // layout, and scroll/pointer events arrive far faster than it can matter.
+    const onInput = () => {
+      const now = performance.now();
+      lastInput = now;
+      if (running || now - lastWakeCheck < 200) return;
+      lastWakeCheck = now;
+      if (wantsToRun(now)) play();
+    };
+    const forceRedraw = (ms: number) => {
+      forceUntil = performance.now() + ms;
+      play();
     };
     const onVisibility = () => {
       if (document.hidden) stop();
-      else play();
+      else onInput();
     };
+    // u_dark is lerped over ~600ms, so a theme flip needs the loop for a beat
+    // even on a paused page — otherwise the canvas would keep the old theme.
+    const themeObserver = new MutationObserver(() => forceRedraw(900));
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    const onResize = () => forceRedraw(100);
     // Context hygiene (§8): mobile GPUs reclaim WebGL aggressively. On loss,
     // preventDefault (so the browser will fire a restore), halt the loop, and
     // drop `has-ambient` so the CSS orbs paint instantly — never a blank canvas.
@@ -391,6 +439,13 @@ export default function AmbientBackdrop() {
     canvas.addEventListener("webglcontextlost", onLost);
     canvas.addEventListener("webglcontextrestored", onRestored);
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pointermove", onInput, { passive: true });
+    window.addEventListener("scroll", onInput, { passive: true });
+    window.addEventListener("keydown", onInput);
+    window.addEventListener("focus", onInput);
+    window.addEventListener("blur", stop);
+    window.addEventListener("resize", onResize);
+    setState("running");
     raf = requestAnimationFrame(loop);
 
     return () => {
@@ -399,7 +454,13 @@ export default function AmbientBackdrop() {
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
       window.removeEventListener("pointermove", onPointer);
-      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointermove", onInput);
+      window.removeEventListener("scroll", onInput);
+      window.removeEventListener("keydown", onInput);
+      window.removeEventListener("focus", onInput);
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("resize", onResize);
+      themeObserver.disconnect();
       document.documentElement.classList.remove("has-ambient");
       gl.deleteProgram(prog);
       gl.deleteBuffer(buf);
@@ -414,15 +475,12 @@ export default function AmbientBackdrop() {
       className="ambient-backdrop pointer-events-none fixed inset-x-0 z-0"
       ref={canvasRef}
       style={{
-        // Mirror body::after: overdraw top/bottom so GlassLight's scroll
-        // parallax (--orb-y) never reveals a gap at the edges. A canvas is a
-        // replaced element, so left/right/top/bottom don't stretch it —
-        // explicit viewport-relative dimensions instead.
+        // Mirror body::after's overdrawn box so the orbs sit in the same place
+        // whichever layer paints them. A canvas is a replaced element, so
+        // left/right/top/bottom don't stretch it — explicit dimensions instead.
         top: "-22%",
         width: "100%",
         height: "144%",
-        transform: "translate3d(0, calc(var(--orb-y, 0) * 1px), 0)",
-        willChange: "transform",
       }}
     />
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import dynamic from "next/dynamic";
 import { MapPin, Plus } from "lucide-react";
 import FarmCard from "@/components/FarmCard";
@@ -50,6 +50,16 @@ function DirectoryResults({
   onResetFilters,
 }: DirectoryResultsProps) {
   const t = useT();
+  // Only the first page of the list the visitor landed on gets an entrance.
+  // A filter change or "Load more" swaps the list under a mounted component;
+  // re-animating cards then read as lag (each one faded in over 0.9 s after
+  // the click). Keying on the list itself, not just the ids, also covers
+  // clearing a filter: the original cards remount, but the list is new.
+  const [initialList] = useState(visibleFarms);
+  const [initialIds] = useState(
+    () => new Set(visibleFarms.slice(0, visibleCount).map((farm) => farm.id)),
+  );
+  const entrancesLive = visibleFarms === initialList;
 
   if (isUpdating)
     return (
@@ -163,6 +173,7 @@ function DirectoryResults({
             {visibleFarms.slice(0, visibleCount).map((farm, index) => (
               <Reveal
                 delay={Math.min(index % PAGE_SIZE, 6) * 60}
+                disabled={!entrancesLive || !initialIds.has(farm.id)}
                 key={farm.id}
                 style={{
                   height: viewMode === "grid" ? "100%" : undefined,

@@ -78,7 +78,7 @@ function open() {
       value="all"
     />,
   );
-  const trigger = screen.getByRole("button", { name: "Canton" });
+  const trigger = screen.getByRole("button", { name: /^Canton:/ });
   vi.spyOn(trigger, "getBoundingClientRect").mockImplementation(
     () =>
       ({
@@ -302,7 +302,7 @@ describe("GlassSelect", () => {
           value="v0"
         />,
       );
-      fireEvent.click(screen.getByRole("button", { name: "Canton" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Canton:/ }));
       const list = screen.getByRole("listbox");
       stubLayout(list);
       return list;

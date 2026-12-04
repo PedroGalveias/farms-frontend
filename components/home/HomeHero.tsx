@@ -56,7 +56,11 @@ export default function HomeHero({
   const statusMeta = serviceStatusCopy[serviceStatus];
 
   return (
-    <div className="grid items-stretch gap-5 lg:grid-cols-[1.2fr_1fr]">
+    <div
+      className="grid items-stretch gap-5 lg:grid-cols-[1.2fr_1fr]"
+      // The ambient WebGL backdrop only animates while this is on screen.
+      data-ambient-hero=""
+    >
       <div className="flex flex-col justify-center">
         <div
           className="rise-in flex flex-wrap items-center gap-2.5"

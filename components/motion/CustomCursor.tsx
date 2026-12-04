@@ -6,12 +6,16 @@ import { prefersReducedMotion } from "@/lib/motion";
 import { useMotionSignal } from "@/components/motion/useMotionSignal";
 
 /**
- * Desktop custom cursor: an instant dot plus a lagging ring that follows the
- * pointer. The ring turns green and grows over interactive elements, and
- * becomes a labelled pill over anything carrying a `data-cursor` attribute
- * (e.g. result rows show "Open"). Per the product spec it is enabled only for
- * fine pointers on wide viewports with motion allowed, is hidden over form
- * fields (native caret restored via CSS), and is purely decorative.
+ * Desktop cursor accent: a ring that follows the pointer, turns green and grows
+ * over interactive elements, and becomes a labelled pill over anything carrying
+ * a `data-cursor` attribute (e.g. result rows show "Open"). Enabled only for
+ * fine pointers on wide viewports with motion allowed; hidden over form fields.
+ *
+ * It is purely ADDITIVE: the native cursor always stays visible. It used to
+ * replace it (`cursor: none` across the app shell, plus a JS-drawn dot), which
+ * made every pointer move depend on the main thread — the cursor itself froze
+ * during hydration or a heavy re-render, read as "the site is slow" — and
+ * overrode OS large/high-contrast cursors.
  */
 export default function CustomCursor() {
   const [active, setActive] = useState(false);
@@ -19,7 +23,6 @@ export default function CustomCursor() {
   const [interactive, setInteractive] = useState(false);
   const [label, setLabel] = useState<string | null>(null);
 
-  const dotRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
   // Re-check when the OS motion preference or the in-app override flips, so
   // enabling animations from the ⌘K palette brings the cursor alive without
@@ -39,12 +42,8 @@ export default function CustomCursor() {
     return () => window.removeEventListener("resize", check);
   }, [motionSignal]);
 
-  // `cursor: none` hangs off this class, so it must never be absent in a
-  // painted frame. A plain effect runs *after* paint: on any remount — which a
-  // route change causes — the cleanup stripped the class, the browser painted
-  // one frame with the system arrow showing, and the re-mount put it back.
-  // That one frame is the pointer "appearing and then disappearing" on click.
-  // A layout effect runs before paint, so the remove/add pair is never visible.
+  // Marks the document while the accent is active (tests and the haptics lab
+  // read it). It no longer hides the native cursor.
   useLayoutEffect(() => {
     if (!active) {
       return;
@@ -66,13 +65,12 @@ export default function CustomCursor() {
     let positioned = false;
     const render = () => {
       frame = 0;
-      ring.x += (target.x - ring.x) * 0.2;
-      ring.y += (target.y - ring.y) * 0.2;
+      // A light trail (0.35/frame settles in ~6 frames): the native cursor is
+      // the precise pointer now, the ring only accents it.
+      ring.x += (target.x - ring.x) * 0.35;
+      ring.y += (target.y - ring.y) * 0.35;
       if (ringRef.current) {
         ringRef.current.style.transform = `translate3d(${ring.x}px, ${ring.y}px, 0) translate(-50%, -50%)`;
-      }
-      if (dotRef.current) {
-        dotRef.current.style.transform = `translate3d(${target.x}px, ${target.y}px, 0) translate(-50%, -50%)`;
       }
       if (
         Math.abs(target.x - ring.x) > 0.1 ||
@@ -147,11 +145,6 @@ export default function CustomCursor() {
       >
         {label}
       </div>
-      <div
-        className="fixed left-0 top-0 h-1.5 w-1.5 rounded-chip bg-ink transition-opacity duration-200"
-        ref={dotRef}
-        style={{ opacity: interactive || showLabel ? 0 : 1 }}
-      />
     </div>
   );
 }

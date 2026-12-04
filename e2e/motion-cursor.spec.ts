@@ -12,31 +12,28 @@ test.describe("motion & custom cursor (motion allowed)", () => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveClass(/has-custom-cursor/);
 
-    // Native cursor hidden inside the content zone; overlay dot present.
-    // Same reasoning as the marquee below: wait for the node rather than
-    // assert it into existence, so a slow render fails as "element not found"
-    // instead of a null dereference inside page.evaluate.
-    await page
-      .locator(".cursor-zone h1, .cursor-zone p")
-      .first()
-      .waitFor({ state: "attached" });
-    const zoneCursor = await page.evaluate(
-      () =>
-        getComputedStyle(
-          document.querySelector(".cursor-zone h1, .cursor-zone p")!,
-        ).cursor,
-    );
-    expect(zoneCursor).toBe("none");
+    // The accent is additive: the native cursor stays visible everywhere.
+    const heading = page.locator("main h1").first();
+    await heading.waitFor({ state: "attached" });
+    expect(
+      await heading.evaluate((el) => getComputedStyle(el).cursor),
+    ).not.toBe("none");
 
+    // The ring follows the pointer and settles on it.
     await page.mouse.move(400, 300);
-    await page.waitForTimeout(120);
-    const dotTransform = await page.evaluate(() => {
-      const dot = document.querySelector<HTMLElement>(
-        '[aria-hidden="true"].z-\\[9999\\] > div:last-child',
-      );
-      return dot?.style.transform ?? "";
-    });
-    expect(dotTransform).toContain("400px");
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const ring = document.querySelector<HTMLElement>(
+            '[aria-hidden="true"].z-\\[9999\\] > div',
+          );
+          const x = /translate3d\(([-\d.]+)px/.exec(
+            ring?.style.transform ?? "",
+          )?.[1];
+          return x === undefined ? null : Math.round(Number(x));
+        }),
+      )
+      .toBe(400);
   });
 
   test("decorative animations run: reveal, marquee", async ({ page }) => {

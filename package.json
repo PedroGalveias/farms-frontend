@@ -25,6 +25,7 @@
     "pretest:coverage": "npm run check:runtime",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "perf:probe": "node scripts/perf-probe.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

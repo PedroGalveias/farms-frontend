@@ -84,7 +84,6 @@ export default function LanguageMenu({
       <button
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={t("lang_title")}
         className={triggerClassName}
         onClick={() => setOpen((value) => !value)}
         ref={triggerRef}
@@ -94,6 +93,11 @@ export default function LanguageMenu({
         {/* The active locale code, not a globe (design §9): the control shows
             its state — which language you're in — instead of a generic icon.
             It opens the same menu; the code updates on switch. */}
+        {/* WCAG 2.5.3 (label in name): the accessible name must contain the
+            visible code, so the field name is a hidden prefix, not an
+            aria-label that replaced it ("Language" alone failed axe, and a
+            voice-control user saying "EN" could not activate the button). */}
+        <span className="sr-only">{t("lang_title")}: </span>
         <span className="text-[13px] font-extrabold uppercase tracking-[0.08em]">
           {locale}
         </span>

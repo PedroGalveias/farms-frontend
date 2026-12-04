@@ -75,8 +75,6 @@
     0 3px 8px -3px rgba(20, 22, 27, 0.18);
   /* strength of the diagonal specular sheen sliding off the top-left */
   --glass-sheen: 0.5;
-  /* peak brightness of the scroll-reactive glint band */
-  --glass-glint-max: 0.45;
   /* peak brightness of the pointer-following glow */
   --glass-hover-max: 0.8;
   /* nested pane (glass on glass): white-on-white was invisible on a light
@@ -127,7 +125,6 @@ html.dark {
   --glass-shadow:
     0 18px 50px -16px rgba(0, 0, 0, 0.62), 0 2px 6px -3px rgba(0, 0, 0, 0.5);
   --glass-sheen: 0.12;
-  --glass-glint-max: 0.16;
   --glass-hover-max: 0.32;
   --glass-inset-fill: rgba(255, 255, 255, 0.06);
   --glass-inset-border: rgba(255, 255, 255, 0.12);
@@ -169,15 +166,13 @@ html.dark {
      unlayered, so it would override Tailwind's `fixed`/`sticky`/`absolute`
      utilities on any element that is glass *and* positioned (the tab bar,
      back-to-top, sticky toolbar, docked sheet). The `backdrop-filter` below
-     already establishes a containing block for the ::before/::after glow
-     pseudos; the no-backdrop-filter fallback restores `position: relative`. */
-  /* Own stacking context so the light pseudos (z-index:-1) sit above the fill
+     already establishes a containing block for the ::before glow pseudo; the no-backdrop-filter fallback restores `position: relative`. */
+  /* Own stacking context so the light pseudo (z-index:-1) sit above the fill
      but below the content, and the backdrop blur is contained. */
   isolation: isolate;
   background-color: var(--glass-solid);
   /* Specular sheen — light sliding off the top-left. Lives on the element's
-     own background layer so ::before/::after stay free for the dynamic
-     lights (pointer glow + scroll glint). */
+     own background layer so ::before stays free for the pointer glow. */
   background-image: linear-gradient(
     135deg,
     rgba(255, 255, 255, var(--glass-sheen)) 0%,
@@ -194,7 +189,7 @@ html.dark {
    iOS: a soft light source tracks the cursor across the pane and fades out
    when it leaves. Position is driven by GlassLight via --glass-px/--glass-py
    (oversized layer moved with background-position — the same minifier-safe
-   pattern as the glint); intensity lands on `opacity`. */
+   pattern); intensity lands on `opacity`. */
 .glass::before {
   content: "";
   position: absolute;
@@ -213,30 +208,6 @@ html.dark {
     calc(var(--glass-py, 50) * 1%);
   background-repeat: no-repeat;
   transition: opacity 0.45s var(--ease-out-expo);
-}
-
-/* Scroll-reactive glint — a soft light band that sweeps across the pane in
-   the scroll direction, brightness ∝ velocity, easing back to invisible at
-   rest. Driven by components/motion/GlassLight via --glass-glint (intensity)
-   and --glass-glint-x (band position); intensity lands on `opacity`, which
-   stays on the compositor. */
-.glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: calc(var(--glass-glint, 0) * var(--glass-glint-max, 0.45));
-  background: linear-gradient(
-    105deg,
-    rgba(255, 255, 255, 0) 40%,
-    rgb(255 255 255) 50%,
-    rgba(255, 255, 255, 0) 60%
-  );
-  background-size: 220% 220%;
-  background-position: calc(var(--glass-glint-x, 50) * 1%) 50%;
-  background-repeat: no-repeat;
 }
 
 @supports (
@@ -267,13 +238,11 @@ html.dark {
   position: relative;
 }
 
-/* Touch devices get no pointer glow anyway, and the per-card scroll glint
-   isn't worth two extra composited layers (with 220%-oversized gradient
-   textures) on every card — GPU memory is exactly the iOS Safari crash
-   vector. Cards keep the static glass look; chrome keeps its lights. */
+/* Touch devices get no pointer glow, so don't pay for its composited layer
+   (a 220%-oversized gradient texture) on every card — GPU memory is exactly
+   the iOS Safari crash vector. Cards keep the static glass look. */
 @media (any-hover: none) {
-  .glass-card::before,
-  .glass-card::after {
+  .glass-card::before {
     content: none;
   }
 }
@@ -288,7 +257,7 @@ html.dark {
    is load-bearing — it EXCLUDES the card from the unconditional
    `.glass:where(:not(.glass-card))` backdrop rule above, so the ONLY place a
    live blur turns on is the gated rule below. .glass supplies the rim, sheen,
-   shadow and ::before/::after light pseudos; we just swap in the frost. */
+   shadow and the ::before light pseudo; we just swap in the frost. */
 @supports (
   (-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))
 ) {
@@ -432,8 +401,7 @@ html.dark {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .glass::before,
-  .glass::after {
+  .glass::before {
     display: none;
   }
 }
@@ -592,13 +560,11 @@ body::before {
 body::after {
   content: "";
   position: fixed;
-  /* Overdraw top/bottom so the scroll parallax (GlassLight sets --orb-y) never
-     reveals a gap at the edges. */
+  /* Overdrawn top/bottom: the orb positions below are tuned to this box (and
+     the WebGL backdrop mirrors it), so it stays even without the old parallax. */
   inset: -22% 0;
   z-index: 0;
   pointer-events: none;
-  transform: translate3d(0, calc(var(--orb-y, 0) * 1px), 0);
-  will-change: transform;
   /* Light-mode orb alphas raised ~15% (§2) to match the WebGL shader, so the
      no-WebGL / reduced-motion / touch fallback shows the same warmth. */
   background:
@@ -1019,29 +985,9 @@ body.sheet-open .mobile-tab-bar {
   animation: drift var(--drift-dur, 12s) ease-in-out infinite;
 }
 
-/* ---------- Custom cursor ---------- */
-.has-custom-cursor .cursor-zone,
-.has-custom-cursor .cursor-zone * {
-  cursor: none;
-}
-
-.has-custom-cursor .cursor-zone input,
-.has-custom-cursor .cursor-zone textarea,
-.has-custom-cursor .cursor-zone select {
-  cursor: auto;
-}
-
-/* While a View Transition runs, what you see is the ::view-transition tree in
-   the top layer, which is not a descendant of .cursor-zone — so the rules
-   above stop applying for the length of every route change and the system
-   arrow reappears. Hide it there too. */
-.has-custom-cursor::view-transition,
-.has-custom-cursor::view-transition-group(*),
-.has-custom-cursor::view-transition-image-pair(*),
-.has-custom-cursor::view-transition-old(*),
-.has-custom-cursor::view-transition-new(*) {
-  cursor: none;
-}
+/* ---------- Custom cursor ----------
+   The cursor accent (components/motion/CustomCursor) is additive: the native
+   cursor is never hidden, so there are no `cursor: none` rules here. */
 
 /* The ambient WebGL layer sits out the root cross-fade: it is a fixed,
    full-viewport decorative surface, so cross-fading it against itself costs a
@@ -1335,10 +1281,12 @@ html.dark .skeleton::after {
   }
 }
 
-/* ── Cross-route View Transitions ─────────────────────────────────────────
-   A tasteful crossfade + slight vertical drift between routes. The API is
-   feature-detected in JS (components/transitions/ViewTransitions) and these
-   rules only apply where ::view-transition is supported — Chromium, Safari 18+
+/* ── In-page View Transitions (root layer) ────────────────────────────────
+   A crossfade + slight vertical drift for the root layer of the in-page
+   transitions (lib/view-transitions runViewTransition — e.g. the quick-search
+   row→sheet morph). Route navigation no longer runs a view transition at all
+   (it froze the old frame until the next route committed). These rules only
+   apply where ::view-transition is supported — Chromium, Safari 18+
    and Firefox builds that ship it — so non-supporting engines simply cut, no
    layout cost. Honour reduced-motion by collapsing to an instant swap. */
 @keyframes vt-leave {
