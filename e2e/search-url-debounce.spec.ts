@@ -39,14 +39,16 @@ test.describe("search → URL debounce races", () => {
     await expect(page).toHaveURL((url) => url.pathname === "/");
     const search = page.getByRole("combobox", { name: /search/i }).first();
     await expect(search).toBeVisible();
+    // Fake timers from here on, so the debounce cannot fire "late" behind a
+    // wall-clock wait: time moves past it only when the test says so.
+    await page.clock.install();
     await search.click();
     await page.keyboard.type("Berg", { delay: 20 });
     await page.goBack();
 
     await expect(page).toHaveURL(/\/saved$/);
-    // Longer than the debounce: a write that escaped cancellation would have
-    // landed by now.
-    await page.waitForTimeout(600);
+    // Well past the debounce: a write that escaped cancellation fires here.
+    await page.clock.runFor(1_000);
     await expect(page).toHaveURL(/\/saved$/);
     expect(new URL(page.url()).search).toBe("");
   });

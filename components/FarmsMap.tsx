@@ -59,6 +59,10 @@ export default function FarmsMap({
   const markersRef = useRef(new Map<string, L.Marker>());
   const farmByKeyRef = useRef(new Map<string, Farm>());
   const fitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Markers dropped from the set before a chunked add reached them. The
+  // cluster's removeLayers skips a marker it does not hold yet, and its
+  // pending chunk would still insert it later — a stray pin nothing tracks.
+  const evictedRef = useRef(new Set<L.Layer>());
   // Keep the latest callback without re-binding every marker.
   const onOpenRef = useRef(onOpenFarm);
   useEffect(() => {
@@ -93,6 +97,21 @@ export default function FarmsMap({
       chunkedLoading: true,
     });
     map.addLayer(cluster);
+    const evicted = evictedRef.current;
+    let lateRemovals: L.Layer[] = [];
+    let lateTimer: ReturnType<typeof setTimeout> | null = null;
+    cluster.on("layeradd", (event) => {
+      const layer = (event as L.LayerEvent).layer;
+      if (!evicted.delete(layer)) return;
+      // Not inside the add loop that fired this: remove on the next tick.
+      lateRemovals.push(layer);
+      lateTimer ??= setTimeout(() => {
+        lateTimer = null;
+        const batch = lateRemovals;
+        lateRemovals = [];
+        clusterRef.current?.removeLayers(batch);
+      }, 0);
+    });
     mapRef.current = map;
     clusterRef.current = cluster;
     // Tiles can misrender if the container sized after init. Tracked so an
@@ -105,6 +124,8 @@ export default function FarmsMap({
     return () => {
       clearTimeout(sizeTimer);
       if (fitTimerRef.current) clearTimeout(fitTimerRef.current);
+      if (lateTimer) clearTimeout(lateTimer);
+      evicted.clear();
       markers.clear();
       farmByKey.clear();
       map.remove();
@@ -131,7 +152,15 @@ export default function FarmsMap({
       const key = `${point.farm.id}@${point.latitude},${point.longitude}`;
       nextKeys.add(key);
       farmByKey.set(key, point.farm);
-      if (current.has(key)) continue;
+      const existing = current.get(key);
+      if (existing) {
+        // Same farm, same place — but the name may have been edited.
+        if (existing.options.title !== point.farm.name) {
+          existing.options.title = point.farm.name;
+          existing.getElement()?.setAttribute("title", point.farm.name);
+        }
+        continue;
+      }
       const marker = L.marker([point.latitude, point.longitude], {
         icon: pinIcon,
         title: point.farm.name,
@@ -147,6 +176,7 @@ export default function FarmsMap({
     for (const [key, marker] of current) {
       if (!nextKeys.has(key)) {
         removed.push(marker);
+        if (!cluster.hasLayer(marker)) evictedRef.current.add(marker);
         current.delete(key);
         farmByKey.delete(key);
       }

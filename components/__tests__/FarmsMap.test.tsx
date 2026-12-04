@@ -8,6 +8,8 @@ const cluster = vi.hoisted(() => ({
   addLayers: vi.fn(),
   removeLayers: vi.fn(),
   clearLayers: vi.fn(),
+  hasLayer: vi.fn<(layer?: unknown) => boolean>(() => true),
+  on: vi.fn(),
 }));
 const map = vi.hoisted(() => ({
   fitBounds: vi.fn(),
@@ -16,16 +18,19 @@ const map = vi.hoisted(() => ({
   remove: vi.fn(),
 }));
 
+const markerElement = vi.hoisted(() => ({ setAttribute: vi.fn() }));
+
 vi.mock("leaflet", () => {
   const L = {
     divIcon: vi.fn(() => ({})),
     map: vi.fn(() => map),
     tileLayer: vi.fn(() => ({ addTo: vi.fn() })),
     markerClusterGroup: vi.fn(() => cluster),
-    marker: vi.fn((latLng: [number, number]) => ({
+    marker: vi.fn((latLng: [number, number], options: object) => ({
       latLng,
+      options: { ...options },
       on: vi.fn(),
-      getElement: vi.fn(),
+      getElement: vi.fn(() => markerElement),
     })),
     latLngBounds: vi.fn((points: unknown) => points),
   };
@@ -65,6 +70,8 @@ beforeEach(() => {
   for (const fn of [...Object.values(cluster), ...Object.values(map)]) {
     fn.mockClear();
   }
+  cluster.hasLayer.mockImplementation(() => true);
+  markerElement.setAttribute.mockClear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -128,5 +135,43 @@ describe("FarmsMap marker sync (A4c)", () => {
     rerender(<FarmsMap farms={[farm("a", 47, 8)]} onOpenFarm={noop} />);
     expect(cluster.removeLayers.mock.calls[0][0]).toHaveLength(1);
     expect(cluster.addLayers.mock.calls[0][0]).toHaveLength(1);
+  });
+
+  it("refreshes a kept marker's title when the farm is renamed", () => {
+    const { rerender } = render(<FarmsMap farms={[A]} onOpenFarm={noop} />);
+    cluster.addLayers.mockClear();
+    rerender(
+      <FarmsMap farms={[{ ...A, name: "Renamed" }]} onOpenFarm={noop} />,
+    );
+    expect(cluster.addLayers).not.toHaveBeenCalled();
+    expect(markerElement.setAttribute).toHaveBeenCalledWith("title", "Renamed");
+  });
+
+  it("removes a marker a pending chunked add inserts after it was dropped", () => {
+    const { rerender } = render(
+      <FarmsMap farms={[A, B, C]} onOpenFarm={noop} />,
+    );
+    const [bMarker] = cluster.addLayers.mock.calls[0][0].filter(
+      (m: { options: { title: string } }) => m.options.title === "Farm b",
+    );
+    const onLayerAdd = cluster.on.mock.calls.find(
+      ([type]) => type === "layeradd",
+    )![1] as (event: { layer: unknown }) => void;
+
+    // B's chunk has not run yet when the filter drops it.
+    cluster.hasLayer.mockImplementation((m: unknown) => m !== bMarker);
+    rerender(<FarmsMap farms={[A, C]} onOpenFarm={noop} />);
+    cluster.removeLayers.mockClear();
+
+    // The pending chunk now inserts B anyway.
+    onLayerAdd({ layer: bMarker });
+    act(() => vi.advanceTimersByTime(0));
+    expect(cluster.removeLayers).toHaveBeenCalledWith([bMarker]);
+
+    // A marker that was never dropped is left alone.
+    cluster.removeLayers.mockClear();
+    onLayerAdd({ layer: {} });
+    act(() => vi.advanceTimersByTime(0));
+    expect(cluster.removeLayers).not.toHaveBeenCalled();
   });
 });

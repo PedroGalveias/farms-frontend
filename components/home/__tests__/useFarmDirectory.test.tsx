@@ -796,12 +796,13 @@ describe("search → URL debounce (A4b)", () => {
   it("cancels a pending write on unmount", async () => {
     const { result, unmount } = await setup();
     vi.useFakeTimers();
+    const before = window.location.href;
     act(() => result.current.setSearchTerm("hof"));
-    window.history.replaceState(null, "", "/somewhere-else");
+    // Same pathname: only the unmount cancellation can stop this write (the
+    // pathname guard is covered by the test above).
     unmount();
     act(() => vi.advanceTimersByTime(SEARCH_URL_DEBOUNCE_MS * 2));
-    expect(window.location.pathname).toBe("/somewhere-else");
-    expect(window.location.search).toBe("");
+    expect(window.location.href).toBe(before);
   });
 });
 
