@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { waitForHydration } from "./support/hydration";
 
 /**
  * The directory now asks the API for a filtered subset instead of downloading
@@ -132,14 +133,6 @@ test.describe("server-side directory filtering", () => {
     await expect.poll(() => currentReportedTotal(page)).toBe(all);
   });
 });
-
-/** Waits until client handlers are attached; interacting earlier is a no-op. */
-async function waitForHydration(page: Page) {
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-theme-hydrated",
-    "true",
-  );
-}
 
 /**
  * The header home link (`href="/"`). The mobile header and the desktop rail
