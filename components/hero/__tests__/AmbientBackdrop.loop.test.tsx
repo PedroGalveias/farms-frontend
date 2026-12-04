@@ -16,6 +16,9 @@ let hero: HTMLElement;
 beforeEach(() => {
   now = 0;
   mockMatchMedia({ [FINE]: true });
+  // The shader only mounts on mid/high-tier devices. Pin the core count so the
+  // host machine (CI's macOS runners have 3) does not decide the outcome.
+  vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(8);
   frames = installManualFrames();
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
@@ -132,6 +135,14 @@ describe("AmbientBackdrop render loop", () => {
     });
     expect(document.documentElement).toHaveClass("has-ambient");
     expect(gl.calls).toContain("deleteProgram");
+  });
+
+  it("never mounts on a low-tier device", async () => {
+    vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(2);
+    installFakeWebGL();
+    const utils = render(<AmbientBackdrop />);
+    await act(async () => {});
+    expect(utils.container.querySelector("canvas")).toBeNull();
   });
 
   it.each([
