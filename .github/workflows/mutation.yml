@@ -1,0 +1,94 @@
+name: Mutation
+
+# Mutation testing over lib/ (stryker.config.mjs). Coverage says a line ran;
+# this says a test would fail if the line were wrong.
+#
+# A full run takes ~30 min with 6 workers on a laptop: ~2,000 of the ~5,300
+# mutants sit in module-level catalogue tables (products, seasonal produce) and
+# each of those re-runs the whole suite until a test fails. A 4-vCPU runner gets
+# 3 workers, so budget about twice that.
+#
+# - Pull requests that touch lib/ run INCREMENTALLY: they restore main's last
+#   result file and re-test only mutants whose code or covering tests changed.
+#   Without a cached baseline the run degrades to a full one (a few minutes).
+# - Pushes to main refresh that baseline incrementally; the weekly run rebuilds
+#   it from scratch so drift (e.g. a test change Stryker could not attribute)
+#   never accumulates.
+# The score below `break` in stryker.config.mjs fails the job.
+
+on:
+  pull_request:
+    paths:
+      - "lib/**"
+      - "stryker.config.mjs"
+      - "vitest.config.mts"
+      - "package-lock.json"
+  push:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "stryker.config.mjs"
+      - "vitest.config.mts"
+      - "package-lock.json"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stryker:
+    name: Stryker (lib/)
+    runs-on: ubuntu-latest
+    # A cold full run (no cached baseline) takes ~3 h on a 4-vCPU runner; incremental runs are minutes.
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.1
+          cache: npm
+
+      - run: npm ci
+
+      # Every run starts from main's latest baseline, if there is one. The
+      # weekly run skips it on purpose to rebuild from scratch.
+      - name: Restore incremental baseline
+        if: ${{ github.event_name != 'schedule' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-incremental-main-${{ github.sha }}
+          restore-keys: stryker-incremental-main-
+
+      - name: Mutation test (incremental)
+        if: ${{ github.event_name != 'schedule' }}
+        run: npm run test:mutation:changed
+
+      - name: Mutation test (full)
+        if: ${{ github.event_name == 'schedule' }}
+        run: npm run test:mutation
+
+      # Only main writes the baseline, so a PR can never poison it.
+      - name: Save incremental baseline
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-incremental-main-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Upload mutation report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          path: reports/mutation/
+          if-no-files-found: ignore

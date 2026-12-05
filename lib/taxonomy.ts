@@ -21,20 +21,28 @@ function isEntry(value: unknown): value is TaxonomyEntry {
 
 function isProduct(value: unknown): value is TaxonomyProduct {
   const product = value as Partial<TaxonomyProduct> | null;
+  // The category check narrows the type; parseFarmTaxonomy also rejects any
+  // product whose category is not one of the response's own (non-empty)
+  // category slugs, so weakening it here changes no outcome.
   return (
     isEntry(value) &&
+    // Stryker disable next-line all: see above
     typeof product?.category === "string" &&
+    // Stryker disable next-line all: see above
     product.category.length > 0
   );
 }
 
 /** Validate the live `GET /taxonomy` contract without trusting JSON casts. */
 export function parseFarmTaxonomy(body: unknown): FarmTaxonomy | null {
+  // Only `!body` changes an outcome: other non-objects have no valid `lang`.
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: see above
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return null;
   }
   const candidate = body as Partial<FarmTaxonomy>;
   if (
+    // Stryker disable next-line StringLiteral: any non-locale fallback is rejected the same way
     !isLocale(candidate.lang ?? "") ||
     !Array.isArray(candidate.categories) ||
     !candidate.categories.every(isEntry) ||

@@ -51,3 +51,7 @@ docs/
 # Local scratch / private (never commit)
 tmp/
 .config.ts
+
+# Stryker mutation testing
+.stryker-tmp/
+reports/

@@ -43,6 +43,7 @@ export function fuzzyScore(query: string, text: string): number | null {
   let streak = 0;
   for (const char of q) {
     let found = -1;
+    // Stryker disable next-line EqualityOperator: t[t.length] is undefined and never equals a character
     for (let k = cursor; k < t.length; k++) {
       if (t[k] === char) {
         found = k;
@@ -68,27 +69,25 @@ export function rankCommands<T extends CommandItem>(
   items: T[],
   limit = 24,
 ): T[] {
+  // Stryker disable next-line MethodExpression: fuzzyScore trims the query itself
   const q = query.trim();
+  // A shortcut: fuzzyScore gives every item 0 for an empty query, which the
+  // stable sort below would also leave in input order.
+  // Stryker disable next-line all: equivalent to the scored path
   if (q === "") return items.slice(0, limit);
 
-  const scored: { item: T; score: number; order: number }[] = [];
-  items.forEach((item, order) => {
+  const scored: { item: T; score: number }[] = [];
+  items.forEach((item) => {
     const labelScore = fuzzyScore(q, item.label);
     const metaScore = fuzzyScore(
       q,
       `${item.hint ?? ""} ${item.keywords ?? ""}`,
     );
-    let score: number | null = null;
-    if (labelScore !== null && metaScore !== null) {
-      score = labelScore * 2 + metaScore;
-    } else if (labelScore !== null) {
-      score = labelScore * 2;
-    } else if (metaScore !== null) {
-      score = metaScore;
-    }
-    if (score !== null) scored.push({ item, score, order });
+    if (labelScore === null && metaScore === null) return;
+    scored.push({ item, score: (labelScore ?? 0) * 2 + (metaScore ?? 0) });
   });
 
-  scored.sort((a, b) => b.score - a.score || a.order - b.order);
+  // Array.prototype.sort is stable, so ties keep their input order.
+  scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map((entry) => entry.item);
 }
