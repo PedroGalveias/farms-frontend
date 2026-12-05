@@ -18,6 +18,7 @@
     "start": "next start -H 0.0.0.0",
     "lint": "eslint --max-warnings 0",
     "knip": "knip --no-progress",
+    "i18n:unused": "node scripts/i18n-unused.mjs --check",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run check:runtime",
     "test": "vitest run",
