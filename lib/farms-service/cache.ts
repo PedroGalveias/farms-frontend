@@ -17,7 +17,7 @@ import {
 export const FARMS_CACHE_TAG = "farms";
 /** Cache tag for the facet counts — see {@link getFarmFacets}. */
 export const FACETS_CACHE_TAG = "farm-facets";
-export const TAXONOMY_CACHE_TAG = "farm-taxonomy";
+const TAXONOMY_CACHE_TAG = "farm-taxonomy";
 
 /** Five minutes, as the fetch options used before Cache Components. */
 const FULL_CACHE_LIFE = { revalidate: 300, expire: 3600, stale: 300 } as const;

@@ -59,10 +59,10 @@ describe("ToastProvider", () => {
   });
 
   it("does not re-render other consumers when a toast is shown", () => {
-    let renders = 0;
+    const rendered = vi.fn();
     function Counter() {
       useToast();
-      renders += 1;
+      rendered();
       return null;
     }
     render(
@@ -71,12 +71,12 @@ describe("ToastProvider", () => {
         <Trigger message="Saved" />
       </ToastProvider>,
     );
-    const before = renders;
+    const before = rendered.mock.calls.length;
 
     act(() => {
       screen.getByRole("button", { name: "fire" }).click();
     });
     expect(screen.getByRole("status")).toHaveTextContent("Saved");
-    expect(renders).toBe(before);
+    expect(rendered).toHaveBeenCalledTimes(before);
   });
 });

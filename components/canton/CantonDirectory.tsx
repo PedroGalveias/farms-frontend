@@ -3,7 +3,7 @@ import { localizeHref, type Locale } from "@/lib/i18n-core";
 import Link from "next/link";
 import { ChevronRight, MapPin } from "lucide-react";
 
-export interface CantonEntry {
+interface CantonEntry {
   code: string;
   name: string;
   count: number;

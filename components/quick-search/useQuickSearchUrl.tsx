@@ -14,7 +14,7 @@ import type { QuickSearchAction } from "./quickSearchReducer";
 const SHARE_PARAMS = ["title", "text", "url"] as const;
 
 /** Canonical form of a selection as it appears in the URL. */
-export function selectionSignature(
+function selectionSignature(
   products: string[],
   matchMode: QuickSearchMatchMode,
 ): string {

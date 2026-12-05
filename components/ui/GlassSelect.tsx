@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 
-export interface GlassSelectOption {
+interface GlassSelectOption {
   value: string;
   label: string;
   /** Optional group heading — consecutive options sharing a group render

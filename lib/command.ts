@@ -4,7 +4,7 @@
 
 import { foldText } from "@/lib/text-fold";
 
-export type CommandKind = "page" | "action" | "farm" | "product" | "canton";
+type CommandKind = "page" | "action" | "farm" | "product" | "canton";
 
 export interface CommandItem {
   /** Stable id, unique within a render (e.g. `farm:<uuid>`). */

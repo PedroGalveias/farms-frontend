@@ -6,11 +6,7 @@ import {
 
 // Re-exported so the many existing `from "@/lib/quick-search"` imports keep
 // working; new code should import from lib/coordinates directly.
-export {
-  haversineDistanceKm,
-  parseQuickSearchCoordinates,
-  type QuickSearchCoordinates,
-};
+export { parseQuickSearchCoordinates, type QuickSearchCoordinates };
 
 import { KNOWN_CATEGORY_KEYS } from "@/lib/categories";
 import { foldText } from "@/lib/text-fold";

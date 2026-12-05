@@ -21,14 +21,13 @@ import {
   type FarmsSnapshot,
 } from "./walk";
 
-// Re-exported so existing importers of these from farms-service keep working.
-export { FarmsApiError, getFarmsApiBaseUrl } from "@/lib/backend";
+// Re-exported so existing importers of it from farms-service keep working.
+export { FarmsApiError } from "@/lib/backend";
 export {
   FACETS_CACHE_TAG,
   FARMS_CACHE_TAG,
   getFarmFacets,
   getFarmTaxonomy,
-  TAXONOMY_CACHE_TAG,
 } from "./cache";
 export {
   canonicalizeFarmsQuery,
