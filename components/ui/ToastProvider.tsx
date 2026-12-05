@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -88,8 +89,12 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
     [remove],
   );
 
+  // Stable across renders: every toast shown re-renders this provider, and a
+  // fresh `{ toast }` object would re-render every useToast() consumer with it.
+  const value = useMemo(() => ({ toast }), [toast]);
+
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={value}>
       {children}
       {mounted
         ? createPortal(
