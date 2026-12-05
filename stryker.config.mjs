@@ -5,6 +5,11 @@
 //   npm run test:mutation:changed    incremental: only mutants whose code or
 //                                    covering tests changed since the last run
 //                                    recorded in reports/stryker-incremental.json
+//   npm run mutation:summary         Markdown summary of the last run;
+//                                    `-- --post <PR>` comments it on a PR
+//
+// Not part of CI (GitHub's runners are too slow): run it locally before
+// merging a change to lib/ and post the summary on the pull request.
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 const config = {
   testRunner: "vitest",

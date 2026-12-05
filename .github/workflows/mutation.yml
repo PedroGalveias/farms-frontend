@@ -10,8 +10,9 @@ name: Mutation
 #
 # MANUAL ONLY. GitHub's runners are too slow for this to sit in the CI
 # pipeline (a cold full run took ~3 h), so it never runs on pull requests,
-# pushes or a schedule. Run it locally (`npm run test:mutation`, or
-# `npx stryker run --mutate "lib/x.ts"` for one module), or dispatch this
+# pushes or a schedule. Run it locally and post the summary on the PR:
+#   npm run test:mutation && npm run mutation:summary -- --post <PR number>
+# (`npx stryker run --mutate "lib/x.ts"` checks one module.) Or dispatch this
 # workflow from the Actions tab when a CI-hosted report is wanted:
 #   - "full" off (default): incremental against the last baseline saved
 #     from a dispatch on main;
