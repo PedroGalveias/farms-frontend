@@ -1,7 +1,7 @@
 // Pure, framework-free auth helpers shared by the route handlers, the service
 // layer, and the UI. No network, no next/* imports — safe to unit-test.
 
-export type Role = "user" | "admin";
+type Role = "user" | "admin";
 
 export interface AuthUser {
   user_id: string;
@@ -50,8 +50,8 @@ export function hasSessionCookie(cookieHeader: string): boolean {
 
 // Backend rule we mirror client-side (UX only — the backend is authoritative):
 // at least 12 characters, at most 1024 bytes, any Unicode, no composition rules.
-export const PASSWORD_MIN_LENGTH = 12;
-export const PASSWORD_MAX_BYTES = 1024;
+const PASSWORD_MIN_LENGTH = 12;
+const PASSWORD_MAX_BYTES = 1024;
 
 // Deliberately permissive: a single @, no spaces, a dot in the domain. The
 // backend does the authoritative check; this only catches obvious typos.
@@ -74,8 +74,8 @@ export function validatePassword(password: string): string | null {
 
 // Username rules mirrored from the backend (UX only — the backend stays
 // authoritative, and is the sole source of truth for *uniqueness*).
-export const USERNAME_MIN_LENGTH = 3;
-export const USERNAME_MAX_LENGTH = 30;
+const USERNAME_MIN_LENGTH = 3;
+const USERNAME_MAX_LENGTH = 30;
 // Start with a letter/digit, then letters/digits/_/-. Checked on the
 // already-lowercased value.
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;

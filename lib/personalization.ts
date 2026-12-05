@@ -8,7 +8,7 @@ export const FAVORITES_STORAGE_KEY = "farms.favorites";
 export const RECENT_STORAGE_KEY = "farms.recent";
 
 // How many recently-viewed farms to keep.
-export const MAX_RECENT = 12;
+const MAX_RECENT = 12;
 
 function readIds(key: string): string[] {
   const parsed = readStorageJson(key);

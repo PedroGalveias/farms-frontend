@@ -40,7 +40,7 @@ const AuthModal = dynamic(() => import("@/components/auth/AuthModal"), {
 export const SESSION_RETRY_DELAY_MS = 4000;
 
 /** Upper bound for a login or logout request before its outcome is re-checked. */
-export const SESSION_MUTATION_TIMEOUT_MS = 15_000;
+const SESSION_MUTATION_TIMEOUT_MS = 15_000;
 
 /** Tabs of this site tell each other when the session changed (audit C5). */
 export const AUTH_CHANNEL = "farms-auth";

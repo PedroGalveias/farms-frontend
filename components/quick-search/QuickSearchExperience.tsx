@@ -5,11 +5,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
-import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   MapPin,
@@ -34,7 +34,6 @@ import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { usePersonalization } from "@/components/personalization/PersonalizationProvider";
 import { taxonomyTagLabel } from "@/lib/taxonomy";
 import { readSearchCounts, topKeys, trackSearch } from "@/lib/search-stats";
-import { productsFromShareTarget } from "@/lib/share-target";
 import { haptic } from "@/lib/haptics";
 import { playTick } from "@/lib/sound";
 import { geolocationErrorKey, requestCurrentPosition } from "@/lib/geolocation";
@@ -48,8 +47,6 @@ import {
   isQuickSearchKey,
   MAX_QUICK_SEARCH_KEYS,
   parseQuickSearchCoordinates,
-  parseQuickSearchKeys,
-  readLastQuickSearch,
   writeLastQuickSearch,
   type QuickSearchCoordinates,
   type QuickSearchLocation,
@@ -57,8 +54,13 @@ import {
 } from "@/lib/quick-search";
 import type { QuickSearchFarm, ServiceStatus } from "@/types/farm";
 import type { FarmTaxonomy } from "@/types/taxonomy";
-
-type QuickSearchStep = "location" | "products" | "results";
+import {
+  INITIAL_QUICK_SEARCH_STATE,
+  quickSearchReducer,
+  type QuickSearchSelection,
+  type QuickSearchStep,
+} from "./quickSearchReducer";
+import { QuickSearchUrlSync, useQuickSearchUrl } from "./useQuickSearchUrl";
 
 // Each card in the deck peeks this many pixels when stacked behind the
 // current one. The card height (100% - 112px) reserves room for two strips.
@@ -129,29 +131,27 @@ export default function QuickSearchExperience({
 }: QuickSearchExperienceProps) {
   const { locale, t } = useLanguage();
   const { recordView } = usePersonalization();
-  const [step, setStep] = useState<QuickSearchStep>("location");
+  const [state, dispatch] = useReducer(
+    quickSearchReducer,
+    INITIAL_QUICK_SEARCH_STATE,
+  );
+  const { step, selectedProducts, matchMode, resultsVisit, resumable } = state;
   const [locationInput, setLocationInput] = useState("");
   const [sharedCoordinates, setSharedCoordinates] =
     useState<QuickSearchCoordinates | null>(null);
   const [geoState, setGeoState] = useState<GeoState>("idle");
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
-  const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
-  const [matchMode, setMatchMode] = useState<QuickSearchMatchMode>("all");
   const [activeFarm, setActiveFarm] = useState<QuickSearchFarm | null>(null);
-  const [resultsVisit, setResultsVisit] = useState(0);
-  const [resumable, setResumable] = useState<{
-    matchMode: QuickSearchMatchMode;
-    products: string[];
-  } | null>(null);
 
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
   const deckRef = useRef<HTMLDivElement | null>(null);
   const hasMountedRef = useRef(false);
-  // Gates URL writes until state has hydrated from the URL on mount.
-  const urlHydratedRef = useRef(false);
-  // The selection this component last mirrored into the URL, so its own
-  // writes are not mistaken for an incoming navigation.
-  const lastWrittenSelectionRef = useRef<string | null>(null);
+
+  const { adoptUrlSelection } = useQuickSearchUrl({
+    selectedProducts,
+    matchMode,
+    dispatch,
+  });
 
   const products = useMemo(() => getQuickSearchProducts(farms), [farms]);
 
@@ -206,89 +206,6 @@ export default function QuickSearchExperience({
   const currentIndex = STEPS.findIndex((meta) => meta.id === step);
   const statusPill = SERVICE_STATUS_PILLS[serviceStatus];
 
-  // Deep link (e.g. the home "in season" card): ?products=Key1,Key2 pre-selects
-  // those keys — each may be a category group OR a specific product
-  // (subcategory). An optional ?match=any sets the match mode (seasonal links
-  // use "any" so a broad in-season selection still returns farms).
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const raw = params.get("products");
-    const keys = parseQuickSearchKeys(raw);
-    const sharedKeys = raw ? [] : productsFromShareTarget(params);
-    const stored = readLastQuickSearch();
-
-    // Defer out of the effect body (repo lint: no sync setState in effects).
-    queueMicrotask(() => {
-      if (keys.length > 0) {
-        setSelectedProducts(keys);
-        if (params.get("match") === "any") {
-          setMatchMode("any");
-        }
-      } else if (sharedKeys.length > 0) {
-        setSelectedProducts(sharedKeys);
-        // Shared items should be reviewed before a search runs; location is
-        // deliberately never inferred from someone else's share payload.
-        setStep("products");
-      } else if (params.get("resume") === "1" && stored) {
-        // The "Repeat last search" PWA shortcut: jump straight to results.
-        setSelectedProducts(stored.products);
-        setMatchMode(stored.matchMode);
-        setResultsVisit((visit) => visit + 1);
-        setStep("results");
-      } else if (stored) {
-        // A previous search exists — offer it as a one-tap resume chip.
-        setResumable(stored);
-      }
-      if (["title", "text", "url"].some((key) => params.has(key))) {
-        params.delete("title");
-        params.delete("text");
-        params.delete("url");
-        const query = params.toString();
-        window.history.replaceState(
-          null,
-          "",
-          `${window.location.pathname}${query ? `?${query}` : ""}`,
-        );
-      }
-      urlHydratedRef.current = true;
-    });
-  }, []);
-
-  // Mirror the selection into the URL so a search is shareable and
-  // Back-button friendly. Products + match mode only — location never
-  // enters the URL. replaceState keeps it client-side.
-  useEffect(() => {
-    if (!urlHydratedRef.current) {
-      return;
-    }
-    const params = new URLSearchParams(window.location.search);
-    params.delete("products");
-    params.delete("match");
-    params.delete("resume");
-    params.delete("title");
-    params.delete("text");
-    params.delete("url");
-    if (selectedProducts.length > 0) {
-      params.set("products", selectedProducts.join(","));
-      if (matchMode === "any") {
-        params.set("match", "any");
-      }
-    }
-    // Record the parsed form of this write: that is what the URL echo will
-    // parse back to, so keys the reader drops (e.g. raw backend groups) are
-    // not mistaken for an external change and reverted.
-    lastWrittenSelectionRef.current = selectionSignature(
-      parseQuickSearchKeys(selectedProducts.join(",")),
-      matchMode,
-    );
-    const query = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${query ? `?${query}` : ""}`,
-    );
-  }, [matchMode, selectedProducts]);
-
   // Move focus to the card that just came to the foreground so keyboard
   // users are not stranded on a button that became inert.
   useEffect(() => {
@@ -300,11 +217,14 @@ export default function QuickSearchExperience({
     cardRefs.current[currentIndex]?.focus({ preventScroll: true });
   }, [currentIndex]);
 
-  const goToStep = (
+  /**
+   * The side effects of moving to `nextStep`; the state change itself is the
+   * reducer's. Callers that change the selection in the same event pass it
+   * explicitly: state set a moment ago is not visible in this render's closure.
+   */
+  const announceStep = (
     nextStep: QuickSearchStep,
-    // Callers that set the selection in the same event pass it explicitly:
-    // state set a moment ago is not visible in this render's closure.
-    selection: { matchMode: QuickSearchMatchMode; products: string[] } = {
+    selection: QuickSearchSelection = {
       matchMode,
       products: selectedProducts,
     },
@@ -314,19 +234,16 @@ export default function QuickSearchExperience({
     }
 
     if (nextStep === "results") {
-      setResultsVisit((visit) => visit + 1);
       // Viewing results is the strongest "search" signal — feed the home
       // Most-wanted card (per-device stats) and the resume chip.
       trackSearch(selection.products);
       writeLastQuickSearch(selection);
     }
 
-    // The deck slide is the page's signature move — make it felt. goToStep
-    // only ever runs inside a tap/click, so the iOS gesture window is open.
+    // The deck slide is the page's signature move — make it felt. Steps only
+    // ever change inside a tap/click, so the iOS gesture window is open.
     haptic(12);
     playTick();
-
-    setStep(nextStep);
 
     // All three step cards stay mounted, so a card's scroller keeps its old
     // scrollTop from the previous visit — re-entering Results used to show
@@ -355,6 +272,11 @@ export default function QuickSearchExperience({
     }
   };
 
+  const goToStep = (nextStep: QuickSearchStep) => {
+    announceStep(nextStep);
+    dispatch({ type: "goTo", step: nextStep });
+  };
+
   const isStepEnabled = (index: number) =>
     index < 2 || selectedProducts.length > 0;
 
@@ -378,7 +300,7 @@ export default function QuickSearchExperience({
     setGeoMessage(null);
 
     // Call directly (no await first) so iOS Safari shows the prompt.
-    requestCurrentPosition().then((outcome) => {
+    void requestCurrentPosition().then((outcome) => {
       if (outcome.coords) {
         setSharedCoordinates(outcome.coords);
         setLocationInput("");
@@ -396,41 +318,28 @@ export default function QuickSearchExperience({
     setGeoMessage(null);
   };
 
-  const toggleProduct = (product: string) => {
-    // Cap at selection time: a key past the URL limit would be dropped by the
-    // URL echo and rewrite the selection. Removing a key always works.
-    if (
-      !selectedProducts.includes(product) &&
-      selectedProducts.length >= MAX_QUICK_SEARCH_KEYS
-    ) {
-      return;
-    }
-    setResumable(null);
-    setSelectedProducts((current) =>
-      current.includes(product)
-        ? current.filter((value) => value !== product)
-        : current.length >= MAX_QUICK_SEARCH_KEYS
-          ? current
-          : [...current, product],
-    );
-  };
+  const toggleProduct = (product: string) =>
+    dispatch({ type: "toggleProduct", product });
+
+  const setMatchMode = useCallback(
+    (nextMode: QuickSearchMatchMode) =>
+      dispatch({ type: "setMatchMode", matchMode: nextMode }),
+    [],
+  );
 
   const resumeLastSearch = () => {
     if (!resumable) {
       return;
     }
-    setSelectedProducts(resumable.products);
-    setMatchMode(resumable.matchMode);
-    setResumable(null);
-    goToStep("results", resumable);
+    announceStep("results", resumable);
+    dispatch({ type: "resume", selection: resumable });
   };
 
   const startOver = () => {
-    setSelectedProducts([]);
-    setMatchMode("all");
     setLocationInput("");
     clearGeolocation();
-    goToStep("location");
+    announceStep("location");
+    dispatch({ type: "startOver" });
   };
 
   const openFarm = useCallback(
@@ -439,44 +348,6 @@ export default function QuickSearchExperience({
       runViewTransition(() => setActiveFarm(farm), sourceEl);
     },
     [recordView],
-  );
-
-  // A later navigation to this same route (the ⌘K product links, Back and
-  // Forward) changes the URL without remounting, and the mount-time reader
-  // above never sees it. Adopt it with replacement semantics: whatever the URL
-  // now says is the selection, and an absent value clears it. The stored last
-  // search is only an entry-time fallback, never applied here.
-  const adoptUrlSelection = useCallback(
-    (rawProducts: string | null, rawMatch: string | null) => {
-      if (!urlHydratedRef.current) return;
-      // A deferred router can deliver an observation the URL has already moved
-      // past (e.g. an echo of an earlier write); only adopt the live URL.
-      const live = new URLSearchParams(window.location.search);
-      if (
-        live.get("products") !== rawProducts ||
-        live.get("match") !== rawMatch
-      )
-        return;
-      const keys = parseQuickSearchKeys(rawProducts);
-      const nextMode: QuickSearchMatchMode =
-        keys.length > 0 && rawMatch === "any" ? "any" : "all";
-      const signature = selectionSignature(keys, nextMode);
-      if (signature === lastWrittenSelectionRef.current) return;
-      lastWrittenSelectionRef.current = signature;
-
-      setSelectedProducts(keys);
-      setMatchMode(nextMode);
-      setResumable(null);
-      setStep((current) => {
-        if (keys.length === 0) {
-          // Results without products are meaningless.
-          return "products";
-        }
-        return current === "products" ? "location" : current;
-      });
-      setResultsVisit((visit) => visit + 1);
-    },
-    [],
   );
 
   const closeFarmSheet = useCallback(() => {
@@ -553,7 +424,7 @@ export default function QuickSearchExperience({
           matchCounts={matchCounts}
           starterKeys={starterKeys}
           matchMode={matchMode}
-          onClearSelection={() => setSelectedProducts([])}
+          onClearSelection={() => dispatch({ type: "clearSelection" })}
           onMatchModeChange={setMatchMode}
           onToggleProduct={toggleProduct}
           products={products}
@@ -846,29 +717,4 @@ export default function QuickSearchExperience({
       ) : null}
     </main>
   );
-}
-
-/** Canonical form of a selection as it appears in the URL. */
-function selectionSignature(
-  products: string[],
-  matchMode: QuickSearchMatchMode,
-): string {
-  return `${products.join(",")}|${
-    products.length > 0 && matchMode === "any" ? "any" : "all"
-  }`;
-}
-
-/** Reports `products` / `match` whenever the URL's values change. */
-function QuickSearchUrlSync({
-  onChange,
-}: {
-  onChange: (products: string | null, match: string | null) => void;
-}) {
-  const searchParams = useSearchParams();
-  const products = searchParams.get("products");
-  const match = searchParams.get("match");
-  useEffect(() => {
-    onChange(products, match);
-  }, [match, onChange, products]);
-  return null;
 }

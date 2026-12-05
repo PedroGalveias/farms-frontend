@@ -57,4 +57,26 @@ describe("ToastProvider", () => {
     });
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
+
+  it("does not re-render other consumers when a toast is shown", () => {
+    const rendered = vi.fn();
+    function Counter() {
+      useToast();
+      rendered();
+      return null;
+    }
+    render(
+      <ToastProvider>
+        <Counter />
+        <Trigger message="Saved" />
+      </ToastProvider>,
+    );
+    const before = rendered.mock.calls.length;
+
+    act(() => {
+      screen.getByRole("button", { name: "fire" }).click();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+    expect(rendered).toHaveBeenCalledTimes(before);
+  });
 });
