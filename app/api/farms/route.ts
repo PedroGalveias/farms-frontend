@@ -4,7 +4,7 @@ import {
   FARMS_CACHE_TAG,
   FarmsApiError,
   createFarm,
-  getFarms,
+  getFarmsSnapshot,
 } from "@/lib/farms-service";
 import { isSameOrigin } from "@/lib/auth";
 import { KNOWN_CATEGORY_KEYS, categorySlug } from "@/lib/categories";
@@ -73,7 +73,18 @@ const CATEGORY_SLUGS = new Set(
 const PRODUCT_SLUGS = new Set(Object.keys(PRODUCTS).map(productSlug));
 
 /**
- * `GET /api/farms` — the whole directory, projected to card fields.
+ * The same for every visitor and already revalidated every 5 minutes upstream,
+ * so a shared cache may hold it that long and serve it stale while it
+ * refreshes. A refresh after a change asks with a cache-busting query.
+ */
+const DIRECTORY_CACHE_CONTROL =
+  "public, s-maxage=300, stale-while-revalidate=3600";
+
+/**
+ * `GET /api/farms` — `{ farms, complete }`: the whole directory, projected to
+ * card fields, and whether the walk finished (false: the `data_partial`
+ * banner). The home page renders only its first page of results and fetches
+ * this after hydration (audit A5), so it is shared-cacheable.
  *
  * `GET /api/farms?view=command` — the smaller command-palette search index.
  *
@@ -95,13 +106,14 @@ export async function GET(request: Request) {
   const view = searchParams.get("view");
 
   try {
-    const farms = await getFarms();
+    const { farms, complete } = await getFarmsSnapshot();
 
     if (idsParam === null) {
       return NextResponse.json(
         view === "command"
           ? farms.map(toCommandFarm)
-          : farms.map(toDirectoryFarm),
+          : { farms: farms.map(toDirectoryFarm), complete },
+        { headers: { "Cache-Control": DIRECTORY_CACHE_CONTROL } },
       );
     }
 

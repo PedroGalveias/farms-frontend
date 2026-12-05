@@ -19,9 +19,33 @@ import {
   toFarmsQuery,
 } from "@/lib/directory-params";
 import { toDirectoryFarm } from "@/lib/directory";
-import { facetsFromApi } from "@/lib/directory-facets";
+import { facetsFromApi, facetsFromFarms } from "@/lib/directory-facets";
+import { directorySeed } from "@/lib/directory-view";
 import { zurichMonthIndex } from "@/lib/farms";
 import { serviceStatusFor } from "@/lib/service-status";
+
+/**
+ * Server-side phase timings, logged when FARMS_SERVER_TIMING=1 (audit A5
+ * step 1). A server component cannot set response headers, so the numbers go
+ * to the server log rather than a `Server-Timing` header.
+ */
+function timer() {
+  const enabled = process.env.FARMS_SERVER_TIMING === "1";
+  let last = performance.now();
+  const phases: string[] = [];
+  return {
+    mark(name: string) {
+      if (!enabled) return;
+      const now = performance.now();
+      phases.push(`${name};dur=${(now - last).toFixed(1)}`);
+      last = now;
+    },
+    flush(label: string) {
+      if (enabled)
+        console.info(`[server-timing] ${label} ${phases.join(", ")}`);
+    },
+  };
+}
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof FarmsApiError) {
@@ -82,6 +106,7 @@ async function HomeDirectory({
   // byte-identical HTML to crawlers.
   const { lang } = await params;
   const locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
+  const timing = timer();
 
   const [resolvedParams, apiFacets] = await Promise.all([
     searchParams,
@@ -96,6 +121,7 @@ async function HomeDirectory({
     // malformed, and simply falls through to fetching everything.
     getFarmFacets(locale),
   ]);
+  timing.mark("facets");
   const initialParams = parseDirectoryParams(resolvedParams);
   const initialFacets = apiFacets ? facetsFromApi(apiFacets) : undefined;
 
@@ -106,12 +132,26 @@ async function HomeDirectory({
   const isNarrowed = narrowsTheDirectory(query);
 
   const [farmsResult] = await Promise.allSettled([getFarmsSnapshot(query)]);
+  timing.mark("snapshot");
 
   // Only what the list renders crosses to the browser. The full farms —
   // products included — stay on the server for anything that needs them.
-  const farms = (
+  const allFarms = (
     farmsResult.status === "fulfilled" ? farmsResult.value.farms : []
   ).map(toDirectoryFarm);
+  // And of those, only the first page of results (audit A5): serialising all
+  // ~3,155 farms twice (HTML and RSC payload) made `/` a 1.1 MB document. The
+  // counts stay exact, computed here over the whole list with the client's
+  // own filter; the browser fetches the full list after hydration.
+  const facets = initialFacets ?? facetsFromFarms(allFarms);
+  const { farms, seed } = directorySeed({
+    farms: allFarms,
+    params: initialParams,
+    facets,
+    isNarrowed,
+  });
+  timing.mark("seed");
+  timing.flush(`/${locale} ${allFarms.length} farms`);
   const loadError =
     farmsResult.status === "rejected"
       ? getErrorMessage(
@@ -128,9 +168,10 @@ async function HomeDirectory({
     <FarmsPageShell
       month={zurichMonthIndex()}
       initialFarms={farms}
-      initialFacets={initialFacets}
+      initialFacets={facets}
       initialParams={initialParams}
       isNarrowed={isNarrowed}
+      seed={seed}
       loadError={loadError}
       serviceStatus={serviceStatus}
     />

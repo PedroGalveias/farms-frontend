@@ -3,19 +3,21 @@
 import { useCallback, useMemo } from "react";
 import { facetsFromFarms, type DirectoryFacets } from "@/lib/directory-facets";
 import {
-  directorySearchText,
   farmDistanceKm,
-  getCantonCounts,
-  getCategoryCounts,
-  matchesCanton,
-  matchesCategories,
-  matchesSearch,
   normalizeDirectorySearch,
   withinRadius,
 } from "@/lib/directory";
+import {
+  createdAtIndex,
+  directoryFilterKey,
+  effectiveSortFor,
+  filterDirectory,
+  searchTextIndex,
+  sortDirectoryFarms,
+} from "@/lib/directory-view";
 import type { DirectoryParams } from "@/lib/directory-params";
 import type { GeolocationCoords } from "@/lib/geolocation";
-import type { Farm, FarmSortOption } from "@/types/farm";
+import type { Farm } from "@/types/farm";
 
 /** Most popular first, then alphabetical, by whole-directory counts. */
 function byPopularity(counts: Record<string, number>) {
@@ -69,20 +71,11 @@ export function useDirectoryFilter({
 
   // Folding diacritics per farm on every keystroke would cost more than the
   // filter itself; the haystacks only change with the farm list.
-  const searchTextByFarmId = useMemo(() => {
-    const texts = new Map<string, string>();
-    for (const farm of farms) {
-      texts.set(farm.id, directorySearchText(farm));
-    }
-    return texts;
-  }, [farms]);
+  const searchTextByFarmId = useMemo(() => searchTextIndex(farms), [farms]);
 
   // "Nearest" only makes sense with a location; fall back gracefully so the
   // sort control always reflects a real, selectable option.
-  const effectiveSort: FarmSortOption =
-    params.sortOption === "nearest" && !originCoords
-      ? "newest"
-      : params.sortOption;
+  const effectiveSort = effectiveSortFor(params.sortOption, !!originCoords);
 
   // A radius from a shared URL is retained so it starts applying if the
   // visitor later shares a location, but it is not an active filter until
@@ -111,16 +104,8 @@ export function useDirectoryFilter({
   // Parsing `created_at` inside the comparator meant ~2·n·log n Date objects per
   // sort — measured at 8.35ms for 3155 farms on a fast laptop (so tens of ms of
   // jank on a mid-range phone, on every keystroke). Parse once per farm instead:
-  // 1.91ms, a 4.4x win. Unparseable dates collapse to 0 rather than NaN, which
-  // would make the comparator inconsistent and scramble the order.
-  const createdAtByFarmId = useMemo(() => {
-    const timestamps = new Map<string, number>();
-    for (const farm of farms) {
-      const parsed = Date.parse(farm.created_at);
-      timestamps.set(farm.id, Number.isFinite(parsed) ? parsed : 0);
-    }
-    return timestamps;
-  }, [farms]);
+  // 1.91ms, a 4.4x win.
+  const createdAtByFarmId = useMemo(() => createdAtIndex(farms), [farms]);
 
   const passesRadius = useCallback(
     (farm: Farm) =>
@@ -132,110 +117,57 @@ export function useDirectoryFilter({
   );
 
   // Sort the WHOLE directory once per sort/origin change instead of sorting the
-  // matches on every keystroke. Filtering preserves order and Array#sort is
-  // stable, so "sort, then filter" yields exactly the order "filter, then
-  // sort" did — without an n·log n pass per character typed.
-  const sortedFarms = useMemo(() => {
-    const byName = (left: Farm, right: Farm) =>
-      left.name.localeCompare(right.name);
-    const distance = (farm: Farm) =>
-      (originCoords ? distanceByFarmId.get(farm.id) : null) ??
-      Number.POSITIVE_INFINITY;
-    const compare = (left: Farm, right: Farm) => {
-      if (effectiveSort === "nearest") {
-        const leftDistance = distance(left);
-        const rightDistance = distance(right);
-        if (leftDistance !== rightDistance) {
-          return leftDistance - rightDistance;
-        }
-        return byName(left, right);
-      }
-      if (effectiveSort === "name") {
-        return byName(left, right);
-      }
-      if (effectiveSort === "canton") {
-        return left.canton.localeCompare(right.canton) || byName(left, right);
-      }
-      return (
-        (createdAtByFarmId.get(right.id) ?? 0) -
-        (createdAtByFarmId.get(left.id) ?? 0)
-      );
-    };
-    return [...farms].sort(compare);
-  }, [farms, effectiveSort, originCoords, distanceByFarmId, createdAtByFarmId]);
+  // matches on every keystroke.
+  const sortedFarms = useMemo(
+    () =>
+      sortDirectoryFarms(
+        farms,
+        effectiveSort,
+        originCoords ? distanceByFarmId : null,
+        createdAtByFarmId,
+      ),
+    [farms, effectiveSort, originCoords, distanceByFarmId, createdAtByFarmId],
+  );
 
-  // ONE pass over the directory per filter change yields all three views:
-  //  - the result list (every filter);
-  //  - the category facet input (every filter except categories);
-  //  - the canton facet input (every filter except canton).
-  // Facet counts are *contextual* (disjunctive faceting): each facet reflects
-  // the other active filters but not itself, so a count tells you what you'd
-  // get by toggling that value given everything else you've already chosen.
-  // This used to be three separate full filters plus a sort of the matches.
-  const { visibleFarms, categoryCounts, cantonCounts } = useMemo(() => {
-    // A narrowed payload cannot answer how many farms sit behind a different
-    // canton/category; whole-directory API counts are the truthful fallback
-    // until the next server navigation supplies them.
-    const categoriesFromApi =
-      isNarrowed && initialParams.selectedCategories.length > 0;
-    const cantonsFromApi = isNarrowed && initialParams.selectedCanton !== "all";
-
-    const results: Farm[] = [];
-    const forCategoryCounts: Farm[] = [];
-    const forCantonCounts: Farm[] = [];
-    for (const farm of sortedFarms) {
-      if (
-        !matchesSearch(
-          farm,
-          normalizedSearchTerm,
-          searchTextByFarmId.get(farm.id),
-        ) ||
-        !passesRadius(farm)
-      ) {
-        continue;
-      }
-      const inCanton = matchesCanton(farm, selectedCanton);
-      const inCategories = matchesCategories(
-        farm,
+  // One pass per filter change: the results and both contextual facet counts.
+  const { visibleFarms, categoryCounts, cantonCounts } = useMemo(
+    () =>
+      filterDirectory(sortedFarms, {
+        normalizedSearchTerm,
+        searchText: searchTextByFarmId,
+        passesRadius,
+        selectedCanton,
         selectedCategories,
         categoryMatchMode,
-      );
-      if (inCanton) forCategoryCounts.push(farm);
-      if (inCategories) forCantonCounts.push(farm);
-      if (inCanton && inCategories) results.push(farm);
-    }
-
-    return {
-      visibleFarms: results,
-      categoryCounts: categoriesFromApi
-        ? facets.categoryCounts
-        : getCategoryCounts(forCategoryCounts),
-      cantonCounts: cantonsFromApi
-        ? facets.cantonCounts
-        : getCantonCounts(forCantonCounts),
-    };
-  }, [
-    sortedFarms,
-    isNarrowed,
-    initialParams.selectedCategories.length,
-    initialParams.selectedCanton,
-    facets.categoryCounts,
-    facets.cantonCounts,
-    normalizedSearchTerm,
-    searchTextByFarmId,
-    passesRadius,
-    selectedCanton,
-    selectedCategories,
-    categoryMatchMode,
-  ]);
+        isNarrowed,
+        initialParams,
+        facets,
+      }),
+    [
+      sortedFarms,
+      normalizedSearchTerm,
+      searchTextByFarmId,
+      passesRadius,
+      selectedCanton,
+      selectedCategories,
+      categoryMatchMode,
+      isNarrowed,
+      initialParams,
+      facets,
+    ],
+  );
 
   // Everything that changes which farms are listed, as one string: paging
   // resets to the first page whenever it changes.
-  const filterKey = `${normalizedSearchTerm}|${selectedCanton}|${selectedCategories.join(
-    ",",
-  )}|${categoryMatchMode}|${effectiveSort}|${activeRadiusKm ?? "any"}|${
-    originCoords ? "geo" : "none"
-  }`;
+  const filterKey = directoryFilterKey({
+    normalizedSearchTerm,
+    selectedCanton,
+    selectedCategories,
+    categoryMatchMode,
+    effectiveSort,
+    activeRadiusKm,
+    hasOrigin: !!originCoords,
+  });
 
   return {
     facets,

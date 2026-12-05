@@ -314,6 +314,7 @@ export const fr: Dict = {
   results_left: "encore {n}",
   empty_noneAvailable: "Aucune ferme disponible pour l'instant.",
   directory_updating: "Mise à jour des résultats…",
+  directory_loadingAll: "Chargement de toutes les fermes…",
   empty_noneMatch: "Aucune ferme ne correspond aux filtres actuels.",
   empty_noneAvailableSub:
     "Les données des fermes sont momentanément indisponibles. Revenez bientôt, ou ajoutez la première ferme.",

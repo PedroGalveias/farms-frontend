@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   createFarm: vi.fn(),
-  getFarms: vi.fn(),
+  getFarmsSnapshot: vi.fn(),
   revalidateTag: vi.fn(),
 }));
 
@@ -13,11 +13,12 @@ vi.mock("@/lib/farms-service", async (importOriginal) => {
   return {
     ...original,
     createFarm: mocks.createFarm,
-    getFarms: mocks.getFarms,
+    getFarmsSnapshot: mocks.getFarmsSnapshot,
   };
 });
 
 import { GET, POST } from "@/app/api/farms/route";
+import { FarmsApiError } from "@/lib/farms-service";
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -217,18 +218,60 @@ describe("POST /api/farms idempotency", () => {
 
 describe("GET /api/farms", () => {
   it("returns a product-free directory projection by default", async () => {
-    mocks.getFarms.mockResolvedValue([farm]);
+    mocks.getFarmsSnapshot.mockResolvedValue({ farms: [farm], complete: true });
 
     const response = await GET(new Request(`${ORIGIN}/api/farms?lang=de`));
-    const body = (await response.json()) as Array<Record<string, unknown>>;
+    const body = (await response.json()) as {
+      farms: Array<Record<string, unknown>>;
+      complete: boolean;
+    };
 
-    expect(mocks.getFarms).toHaveBeenCalledWith();
-    expect(body[0]).not.toHaveProperty("products");
-    expect(body[0]).toHaveProperty("categories", ["Gemüse"]);
+    expect(mocks.getFarmsSnapshot).toHaveBeenCalledWith();
+    expect(body.complete).toBe(true);
+    expect(body.farms[0]).not.toHaveProperty("products");
+    expect(body.farms[0]).toHaveProperty("categories", ["Gemüse"]);
+    expect(response.headers.get("cache-control")).toBe(
+      "public, s-maxage=300, stale-while-revalidate=3600",
+    );
+  });
+
+  it("says when the directory is partial", async () => {
+    mocks.getFarmsSnapshot.mockResolvedValue({
+      farms: [farm],
+      complete: false,
+    });
+
+    const response = await GET(new Request(`${ORIGIN}/api/farms`));
+
+    await expect(response.json()).resolves.toMatchObject({ complete: false });
+  });
+
+  it("selects requested ids without a shared-cache header", async () => {
+    mocks.getFarmsSnapshot.mockResolvedValue({
+      farms: [farm, { ...farm, id: "farm-2" }],
+      complete: true,
+    });
+
+    const response = await GET(
+      new Request(`${ORIGIN}/api/farms?ids=farm-2,%20,nope`),
+    );
+
+    const body = (await response.json()) as Array<{ id: string }>;
+    expect(body.map((entry) => entry.id)).toEqual(["farm-2"]);
+    expect(response.headers.get("cache-control")).toBeNull();
+  });
+
+  it("reports an upstream failure with its status", async () => {
+    mocks.getFarmsSnapshot.mockRejectedValue(new FarmsApiError("down", 503));
+
+    const response = await GET(new Request(`${ORIGIN}/api/farms`));
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "down" });
   });
 
   it("returns only command-index fields for the palette view", async () => {
-    mocks.getFarms.mockResolvedValue([farm]);
+    mocks.getFarmsSnapshot.mockResolvedValue({ farms: [farm], complete: true });
 
     const response = await GET(
       new Request(`${ORIGIN}/api/farms?view=command&lang=fr`),
@@ -242,6 +285,6 @@ describe("GET /api/farms", () => {
         canton: "BE",
       },
     ]);
-    expect(mocks.getFarms).toHaveBeenCalledWith();
+    expect(mocks.getFarmsSnapshot).toHaveBeenCalledWith();
   });
 });
