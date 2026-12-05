@@ -45,7 +45,8 @@ jobs:
   stryker:
     name: Stryker (lib/)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # A cold full run (no cached baseline) takes ~3 h on a 4-vCPU runner; incremental runs are minutes.
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v7
         with:
