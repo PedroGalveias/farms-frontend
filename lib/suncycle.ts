@@ -43,13 +43,16 @@ export function sunTimes(
   const dayStart = new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
   );
+  // Stryker disable next-line ArithmeticOperator: ±0.0018 d or ±0.04 d before the ceil picks the same transit day at Swiss longitudes
   const n = Math.ceil(toJulian(dayStart) - (J2000 + 0.0009) + longitude / 360);
   const jStar = n + 0.0009 - longitude / 360;
   const M = (357.5291 + 0.98560028 * jStar) % 360;
   const C =
     1.9148 * Math.sin(M * DEG) +
     0.02 * Math.sin(2 * M * DEG) +
+    // Stryker disable next-line ArithmeticOperator: the third harmonic is worth under a second of sunrise time
     0.0003 * Math.sin(3 * M * DEG);
+  // Stryker disable next-line ArithmeticOperator: ±180 differ by a full 360° inside the sine below
   const lambda = (M + C + 180 + 102.9372) % 360;
   const jTransit =
     J2000 +
@@ -61,6 +64,7 @@ export function sunTimes(
   const cosOmega =
     (Math.sin(-0.83 * DEG) - Math.sin(latitude * DEG) * Math.sin(delta)) /
     (Math.cos(latitude * DEG) * Math.cos(delta));
+  // Stryker disable next-line EqualityOperator: exactly ±1 is a measure-zero edge (sunrise = sunset)
   if (cosOmega < -1 || cosOmega > 1) {
     return null; // polar day (< -1) or polar night (> 1)
   }

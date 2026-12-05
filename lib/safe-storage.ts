@@ -10,6 +10,7 @@ function quotaError(error: unknown): boolean {
 
 /** SSR-safe, exception-safe localStorage read. */
 export function readStorage(key: string): string | null {
+  // Stryker disable next-line all: without the guard the try/catch below returns the same null
   if (typeof localStorage === "undefined") return null;
   try {
     return localStorage.getItem(key);
@@ -21,6 +22,7 @@ export function readStorage(key: string): string | null {
 /** JSON read with corrupt payloads folded into `null`. */
 export function readStorageJson(key: string): unknown | null {
   const raw = readStorage(key);
+  // Stryker disable next-line ConditionalExpression: JSON.parse(null) is null too
   if (raw === null) return null;
   try {
     return JSON.parse(raw) as unknown;
@@ -31,6 +33,7 @@ export function readStorageJson(key: string): unknown | null {
 
 /** Best-effort write that distinguishes quota exhaustion in one place. */
 export function writeStorage(key: string, value: string): StorageWriteResult {
+  // Stryker disable next-line all: without the guard the throw below is caught as the same "unavailable"
   if (typeof localStorage === "undefined") {
     return { ok: false, reason: "unavailable" };
   }
@@ -50,11 +53,13 @@ export function writeStorageJson(
   value: unknown,
 ): StorageWriteResult {
   let serialized: string | undefined;
+  // Stryker disable BlockStatement: a throw leaves `serialized` undefined, which the next check rejects the same way
   try {
     serialized = JSON.stringify(value);
   } catch {
     return { ok: false, reason: "unavailable" };
   }
+  // Stryker restore BlockStatement
   if (serialized === undefined) {
     return { ok: false, reason: "unavailable" };
   }
@@ -62,6 +67,7 @@ export function writeStorageJson(
 }
 
 export function removeStorage(key: string): boolean {
+  // Stryker disable next-line all: without the guard the try/catch below returns the same false
   if (typeof localStorage === "undefined") return false;
   try {
     localStorage.removeItem(key);

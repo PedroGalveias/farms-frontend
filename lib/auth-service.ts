@@ -42,6 +42,7 @@ export async function fetchCurrentUser(
   if (!response.ok) {
     throw new FarmsApiError(await readErrorMessage(response), response.status);
   }
+  // Stryker disable next-line ArrowFunction: undefined fails isAuthUser exactly as null does
   const body: unknown = await response.json().catch(() => null);
   if (!isAuthUser(body)) {
     throw new FarmsApiError("Unrecognised session response.", 502);

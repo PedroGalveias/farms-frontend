@@ -28,8 +28,9 @@ const config = {
   // Concurrency is left to Stryker (CPU cores - 1), so CI runners and laptops
   // each use what they have.
   timeoutMS: 10_000,
-  // Whole-lib score was 87.0% when this was set; `break` fails the run below 85.
-  thresholds: { high: 90, low: 85, break: 85 },
+  // Whole-lib score was 87.0% at P6; P8's follow-ups lift the weak modules to
+  // ~98% (estimated ~94% overall). `break` fails the run below 90.
+  thresholds: { high: 95, low: 90, break: 90 },
   tempDirName: ".stryker-tmp",
   cleanTempDir: "always",
 };

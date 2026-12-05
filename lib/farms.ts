@@ -158,6 +158,7 @@ const farmDateFormatters = new Map<string, Intl.DateTimeFormat>();
 
 export function formatFarmDate(value: string, locale = "en") {
   let formatter = farmDateFormatters.get(locale);
+  // Stryker disable next-line ConditionalExpression: the cache only saves constructing a formatter; output is identical
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(`${locale}-CH`, {
       timeZone: "Europe/Zurich",
@@ -165,6 +166,7 @@ export function formatFarmDate(value: string, locale = "en") {
       month: "short",
       year: "numeric",
     });
+    // Stryker disable next-line all: see above
     farmDateFormatters.set(locale, formatter);
   }
   return formatter.format(new Date(value));
@@ -181,6 +183,7 @@ export function zurichMonthIndex(now: Date = new Date()): number {
 }
 
 export function splitCoordinates(coordinates: string) {
+  // Stryker disable next-line StringLiteral: split() always yields a first element, so the latitude default never applies
   const [latitude = "", longitude = ""] = coordinates
     .split(",")
     .map((value) => value.trim());
