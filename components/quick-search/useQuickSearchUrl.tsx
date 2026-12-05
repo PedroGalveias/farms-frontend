@@ -91,6 +91,15 @@ export function useQuickSearchUrl({
         for (const key of SHARE_PARAMS) params.delete(key);
         replaceQuery(params);
       }
+      // The URL this reader just consumed is not a navigation. QuickSearchUrlSync
+      // sits behind Suspense and can first report it AFTER this point; without
+      // this, that report was adopted as a new selection — an empty one on a
+      // plain visit, which moved a fresh deck to Products (and would wipe
+      // products shared into the app).
+      lastWrittenSelectionRef.current = selectionSignature(
+        keys,
+        keys.length > 0 && params.get("match") === "any" ? "any" : "all",
+      );
       urlHydratedRef.current = true;
     });
   }, [dispatch]);
