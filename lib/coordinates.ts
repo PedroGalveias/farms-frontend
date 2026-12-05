@@ -26,8 +26,8 @@ export function parseQuickSearchCoordinates(
     return null;
   }
 
-  const latitude = Number.parseFloat(coordinateMatch[1]);
-  const longitude = Number.parseFloat(coordinateMatch[2]);
+  const latitude = Number.parseFloat(coordinateMatch[1] ?? "");
+  const longitude = Number.parseFloat(coordinateMatch[2] ?? "");
 
   if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
     return null;

@@ -28,7 +28,7 @@ describe("buildSuggestions", () => {
     const farms = out.filter((s) => s.type === "farm");
     expect(farms.map((f) => f.id)).toContain("a");
     expect(farms.map((f) => f.id)).toContain("c");
-    expect(farms[0].sublabel).toBeDefined();
+    expect(farms[0]!.sublabel).toBeDefined();
   });
 
   it("matches farms by address too", () => {

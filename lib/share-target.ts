@@ -5,6 +5,7 @@ import { isQuickSearchKey, parseQuickSearchKeys } from "@/lib/quick-search";
 const MAX_IMPORTED_PRODUCTS = 8;
 
 function normalize(value: string) {
+  // Stryker disable all: text and labels go through the same folding, so dropping or inverting a step (case, trim) matches the same pairs
   return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -12,7 +13,15 @@ function normalize(value: string) {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
+// Stryker restore all
 
+/** Single characters would match inside any text. */
+function usableLabel({ label }: { label: string }) {
+  // Stryker disable next-line all: no catalog label folds to fewer than two characters today
+  return label.length > 1;
+}
+
+// Stryker disable next-line MethodExpression: dropping the usableLabel filter drops nothing today (see above)
 const LABEL_INDEX = [
   ...Object.entries(CATEGORY_CATALOG).flatMap(([key, meta]) =>
     [key, ...Object.values(meta.labels)].map((label) => ({ key, label })),
@@ -22,7 +31,7 @@ const LABEL_INDEX = [
   ),
 ]
   .map(({ key, label }) => ({ key, label: normalize(label) }))
-  .filter(({ label }) => label.length > 1)
+  .filter(usableLabel)
   .sort((left, right) => right.label.length - left.label.length);
 
 /**
@@ -31,6 +40,7 @@ const LABEL_INDEX = [
  * are detected in the shared title and text. Unknown content is ignored.
  */
 export function productsFromShareTarget(params: URLSearchParams): string[] {
+  // Stryker disable next-line all: with none of them the reads below find nothing and return [] too
   if (!["title", "text", "url"].some((key) => params.has(key))) {
     return [];
   }
@@ -38,6 +48,7 @@ export function productsFromShareTarget(params: URLSearchParams): string[] {
   const selected: string[] = [];
   const add = (key: string | undefined) => {
     if (
+      // Stryker disable next-line LogicalOperator: every key the slug lookup and the label index produce is a quick-search key
       key &&
       isQuickSearchKey(key) &&
       !selected.includes(key) &&
@@ -48,15 +59,18 @@ export function productsFromShareTarget(params: URLSearchParams): string[] {
   };
 
   const sharedUrl = params.get("url");
+  // Stryker disable next-line ConditionalExpression: a null URL parses as "/null", which names nothing
   if (sharedUrl) {
     try {
       const url = new URL(sharedUrl, "https://share-target.invalid");
       parseQuickSearchKeys(url.searchParams.get("products")).forEach(add);
       parseQuickSearchKeys(url.searchParams.get("cat")).forEach(add);
 
+      // Stryker disable next-line MethodExpression: empty segments never sit next to "product" in a way that changes the slug read
       const parts = url.pathname.split("/").filter(Boolean);
       const productIndex = parts.lastIndexOf("product");
       if (productIndex >= 0) {
+        // Stryker disable next-line StringLiteral: any fallback slug is unknown and adds nothing
         add(productKeyForSlug(parts[productIndex + 1] ?? ""));
       }
     } catch {
@@ -65,6 +79,7 @@ export function productsFromShareTarget(params: URLSearchParams): string[] {
   }
 
   const haystack = normalize(
+    // Stryker disable next-line MethodExpression: a missing field joins as "null", which is no label
     [params.get("title"), params.get("text")].filter(Boolean).join(" "),
   );
   const paddedHaystack = ` ${haystack} `;

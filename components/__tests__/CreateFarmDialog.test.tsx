@@ -113,11 +113,11 @@ describe("CreateFarmDialog submission", () => {
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
     const notice = await screen.findByText(
-      en.create_timeout,
+      en.create_timeout!,
       {},
       { timeout: 5000 },
     );
-    expect(notice).toHaveTextContent(en.create_timeout);
+    expect(notice).toHaveTextContent(en.create_timeout!);
     expect(notice.textContent).not.toMatch(/duplicate/i);
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
@@ -139,7 +139,7 @@ describe("CreateFarmDialog submission", () => {
     await fillValidForm(user);
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
-    await screen.findByText(en.create_timeout, {}, { timeout: 5000 });
+    await screen.findByText(en.create_timeout!, {}, { timeout: 5000 });
     expect(screen.queryByText(backendText)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
@@ -181,7 +181,7 @@ describe("CreateFarmDialog submission", () => {
     await fillValidForm(user);
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
-    await screen.findByText(en.create_timeout, {}, { timeout: 5000 });
+    await screen.findByText(en.create_timeout!, {}, { timeout: 5000 });
     expect(screen.queryByText("Failed to fetch")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
@@ -201,7 +201,7 @@ describe("CreateFarmDialog submission", () => {
     await fillValidForm(user);
 
     await user.click(screen.getByRole("button", { name: "Create farm" }));
-    await screen.findByText(en.create_timeout, {}, { timeout: 5000 });
+    await screen.findByText(en.create_timeout!, {}, { timeout: 5000 });
     await user.type(screen.getByRole("textbox", { name: "Farm name" }), " Süd");
     await user.click(screen.getByRole("button", { name: "Create farm" }));
 
@@ -214,7 +214,7 @@ describe("CreateFarmDialog submission", () => {
 describe("create_timeout copy", () => {
   it("is non-empty and never promises duplicate protection in any locale", () => {
     for (const dict of [en, de, fr, itMessages, rm]) {
-      expect(dict.create_timeout.trim()).not.toBe("");
+      expect(dict.create_timeout!.trim()).not.toBe("");
       expect(dict.create_timeout).not.toMatch(/duplicat|Duplikat|doublon/i);
     }
   });

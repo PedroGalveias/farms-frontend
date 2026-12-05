@@ -22,9 +22,9 @@ describe("createCollection", () => {
   it("appends a trimmed, named collection with a fresh id", () => {
     const out = createCollection([], "  Berries  ");
     expect(out).toHaveLength(1);
-    expect(out[0].name).toBe("Berries");
-    expect(out[0].farmIds).toEqual([]);
-    expect(out[0].id).toBeTruthy();
+    expect(out[0]!.name).toBe("Berries");
+    expect(out[0]!.farmIds).toEqual([]);
+    expect(out[0]!.id).toBeTruthy();
   });
 
   it("ignores blank names", () => {

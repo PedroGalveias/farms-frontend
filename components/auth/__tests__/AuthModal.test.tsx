@@ -140,7 +140,7 @@ describe("AuthModal login errors", () => {
     submitLogin();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      en.auth_err_credentials,
+      en.auth_err_credentials!,
     );
     expect(onLogin).toHaveBeenCalledWith({
       email: "pedro@example.com",
@@ -154,7 +154,7 @@ describe("AuthModal login errors", () => {
     submitLogin();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      en.auth_err_generic,
+      en.auth_err_generic!,
     );
   });
 });

@@ -25,7 +25,8 @@ interface Violation {
 
 /** A directive name: lowercase words and dashes, nothing else. */
 function directiveOf(value: unknown): string {
-  const text = typeof value === "string" ? value.trim().split(/\s+/)[0] : "";
+  const text =
+    typeof value === "string" ? (value.trim().split(/\s+/)[0] ?? "") : "";
   return /^[a-z-]{1,40}$/.test(text) ? text : "unknown";
 }
 

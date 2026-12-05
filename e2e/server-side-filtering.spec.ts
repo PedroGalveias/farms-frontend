@@ -193,21 +193,19 @@ test.describe("directory reconciliation with server commits", () => {
     await expect.poll(() => currentReportedTotal(page)).toBe(all);
   });
 
-  test("(13) a held owned navigation shows busy, then keeps typing made meanwhile", async ({
+  test("(13) a change before the full list lands shows busy, then keeps typing made meanwhile", async ({
     page,
   }) => {
+    // The server renders only the first page; a filter change waits for the
+    // full list (audit A5). Hold that list to keep the change pending.
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
     await page.route(
-      (url) => url.searchParams.get("canton") === "VD",
+      (url) => url.pathname === "/api/farms" && !url.searchParams.has("ids"),
       async (route) => {
-        const request = route.request();
-        const isRsc =
-          request.headers()["rsc"] === "1" ||
-          new URL(request.url()).searchParams.has("_rsc");
-        if (isRsc) await held;
+        await held;
         await route.continue();
       },
     );
@@ -216,7 +214,7 @@ test.describe("directory reconciliation with server commits", () => {
     await pickCanton(page, "v");
 
     await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
-    // While the VD payload is held, the BE rows must not be shown as results.
+    // While the full list is held, the BE rows must not be shown as results.
     await expect(resultsSection(page)).toHaveCount(0);
     await expect(
       page.locator("article").filter({ hasText: /Testhof BE|Berghof Studer/ }),

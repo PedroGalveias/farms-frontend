@@ -314,6 +314,7 @@ export const rm: Dict = {
   results_left: "anc {n}",
   empty_noneAvailable: "Anc naginas fattorias disponiblas.",
   directory_updating: "Actualisaziun dals resultats…",
+  directory_loadingAll: "Chargiar tut las fattorias…",
   empty_noneMatch: "Naginas fattorias correspundan als filters actuals.",
   empty_noneAvailableSub:
     "Las datas da las fattorias n'èn actualmain betg disponiblas. Turna prest, u agiunta la emprima fattoria.",

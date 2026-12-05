@@ -148,7 +148,7 @@ describe("SavedView", () => {
     await user.clear(input);
     await user.type(input, "New name");
     // The confirm button is the Rename action in edit mode.
-    await user.click(screen.getAllByRole("button", { name: /rename/i })[0]);
+    await user.click(screen.getAllByRole("button", { name: /rename/i })[0]!);
     expect(
       await screen.findByRole("button", { name: /New name/i }),
     ).toBeInTheDocument();

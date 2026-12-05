@@ -312,6 +312,7 @@ export const de: Dict = {
   results_left: "noch {n}",
   empty_noneAvailable: "Noch keine Höfe verfügbar.",
   directory_updating: "Ergebnisse werden aktualisiert…",
+  directory_loadingAll: "Alle Höfe werden geladen…",
   empty_noneMatch: "Keine Höfe entsprechen den aktuellen Filtern.",
   empty_noneAvailableSub:
     "Hofdaten sind momentan nicht verfügbar. Schau bald wieder vorbei oder füge den ersten Hof hinzu.",

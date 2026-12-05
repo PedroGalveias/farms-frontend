@@ -63,7 +63,7 @@ test.describe("quick-search dot map", () => {
           for (let x = 0; x < width; x += 1) {
             // The base field is drawn at low alpha; anything meaningfully
             // opaque is a dot rather than the transparent backdrop.
-            if (data[(y * width + x) * 4 + 3] > 24) {
+            if ((data[(y * width + x) * 4 + 3] ?? 0) > 24) {
               lit += 1;
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
@@ -132,7 +132,7 @@ test.describe("quick-search dot map", () => {
         let lit = 0;
         for (let y = 0; y < height; y += 1) {
           for (let x = 0; x < width; x += 1) {
-            if (data[(y * width + x) * 4 + 3] > 24) {
+            if ((data[(y * width + x) * 4 + 3] ?? 0) > 24) {
               lit += 1;
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;

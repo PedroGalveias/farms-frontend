@@ -18,12 +18,12 @@ afterEach(() => {
 describe("reportWebVital", () => {
   it("keeps the Next reporting callback stable across renders", () => {
     const { rerender } = render(<WebVitals />);
-    const firstCallback = mocks.useReportWebVitals.mock.calls[0][0];
+    const firstCallback = mocks.useReportWebVitals.mock.calls[0]![0];
 
     rerender(<WebVitals />);
 
     expect(mocks.useReportWebVitals).toHaveBeenCalledTimes(2);
-    expect(mocks.useReportWebVitals.mock.calls[1][0]).toBe(firstCallback);
+    expect(mocks.useReportWebVitals.mock.calls[1]![0]).toBe(firstCallback);
   });
 
   it("uses sendBeacon when the browser accepts the payload", () => {
@@ -37,7 +37,7 @@ describe("reportWebVital", () => {
     reportWebVital({ name: "LCP", rating: "good", value: 1200 });
 
     expect(sendBeacon).toHaveBeenCalledWith("/api/vitals", expect.any(String));
-    expect(JSON.parse(sendBeacon.mock.calls[0][1])).toEqual({
+    expect(JSON.parse(sendBeacon.mock.calls[0]![1])).toEqual({
       name: "LCP",
       path: window.location.pathname,
       rating: "good",

@@ -571,7 +571,11 @@ export const PRODUCE_GROUP: Record<string, string> = Object.fromEntries(
 export function seasonalGroupsForMonth(monthIndex: number): string[] {
   const items = SEASONAL_BY_MONTH[monthIndex] ?? [];
   return Array.from(
-    new Set(items.map((key) => PRODUCE_GROUP[key]).filter(Boolean)),
+    new Set(
+      items
+        .map((key) => PRODUCE_GROUP[key])
+        .filter((group): group is string => Boolean(group)),
+    ),
   );
 }
 

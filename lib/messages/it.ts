@@ -311,6 +311,7 @@ export const it: Dict = {
   results_left: "ancora {n}",
   empty_noneAvailable: "Nessuna fattoria disponibile al momento.",
   directory_updating: "Aggiornamento dei risultati…",
+  directory_loadingAll: "Caricamento di tutte le fattorie…",
   empty_noneMatch: "Nessuna fattoria corrisponde ai filtri attuali.",
   empty_noneAvailableSub:
     "I dati delle fattorie non sono al momento disponibili. Torna presto, oppure aggiungi la prima fattoria.",

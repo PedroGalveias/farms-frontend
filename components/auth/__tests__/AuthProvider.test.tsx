@@ -95,7 +95,7 @@ describe("AuthProvider", () => {
 
     // The hydrate check from before the logout now answers "signed in".
     await act(async () => {
-      pending[0](json(200, { user: MEMBER }));
+      pending[0]!(json(200, { user: MEMBER }));
     });
     expect(screen.getByTestId("state")).toHaveTextContent("anonymous");
   });
@@ -104,7 +104,7 @@ describe("AuthProvider", () => {
     const pending = deferredMe();
     renderProvider();
     await act(async () => {
-      pending[0](json(200, { user: MEMBER }));
+      pending[0]!(json(200, { user: MEMBER }));
     });
     expect(screen.getByTestId("state")).toHaveTextContent("heidi");
 
@@ -113,7 +113,7 @@ describe("AuthProvider", () => {
       refreshed = api!.refresh();
     });
     await act(async () => {
-      pending[1](json(503, { user: null }));
+      pending[1]!(json(503, { user: null }));
       await refreshed;
     });
     expect(screen.getByTestId("state")).toHaveTextContent("heidi");
@@ -124,7 +124,7 @@ describe("AuthProvider", () => {
     const pending = deferredMe();
     renderProvider();
     await act(async () => {
-      pending[0](json(503, { user: null }));
+      pending[0]!(json(503, { user: null }));
     });
     // Unknown, not signed in — and no longer loading.
     expect(screen.getByTestId("state")).toHaveTextContent("anonymous");
@@ -134,7 +134,7 @@ describe("AuthProvider", () => {
     });
     expect(pending).toHaveLength(2);
     await act(async () => {
-      pending[1](json(200, { user: MEMBER }));
+      pending[1]!(json(200, { user: MEMBER }));
     });
     expect(screen.getByTestId("state")).toHaveTextContent("heidi");
   });
@@ -144,7 +144,7 @@ describe("AuthProvider", () => {
     const pending = deferredMe();
     const { unmount } = renderProvider();
     await act(async () => {
-      pending[0](json(503, { user: null }));
+      pending[0]!(json(503, { user: null }));
     });
     unmount();
     await act(async () => {
@@ -334,7 +334,7 @@ describe("AuthProvider session mutations", () => {
     });
     await act(async () => {});
     await act(async () => {
-      net.to("/api/auth/logout")[0].reject(new TypeError("offline"));
+      net.to("/api/auth/logout")[0]!.reject(new TypeError("offline"));
     });
     expect(net.to("/api/auth/me")).toHaveLength(2);
     await settle(() => net.to("/api/auth/me")[1], json(200, { user: MEMBER }));

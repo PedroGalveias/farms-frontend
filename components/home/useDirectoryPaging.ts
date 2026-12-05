@@ -2,9 +2,11 @@
 
 import { useCallback, useState } from "react";
 
-// How many farm cards to render per page — keeps the DOM light when the
+import { PAGE_SIZE } from "@/lib/directory-view";
+
+// How many farm cards render per page — keeps the DOM light when the
 // directory holds thousands of farms.
-export const PAGE_SIZE = 24;
+export { PAGE_SIZE };
 
 /**
  * How many results to render. Back to the first page whenever `filterKey`

@@ -310,6 +310,7 @@ export const en: Dict = {
   results_left: "{n} left",
   empty_noneAvailable: "No farms are available yet.",
   directory_updating: "Updating results…",
+  directory_loadingAll: "Loading all farms…",
   empty_noneMatch: "No farms match the current filters.",
   empty_noneAvailableSub:
     "Farm data is unavailable at the moment. Check back soon, or add the first farm.",

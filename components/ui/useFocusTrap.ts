@@ -79,14 +79,14 @@ export function useFocusTrap(
       }
 
       const tabbable = tabbableWithin(root);
-      if (tabbable.length === 0) {
+      const first = tabbable[0];
+      const last = tabbable[tabbable.length - 1];
+      if (!first || !last) {
         // Nothing to focus inside: keep focus from leaving entirely.
         event.preventDefault();
         return;
       }
 
-      const first = tabbable[0];
-      const last = tabbable[tabbable.length - 1];
       const current = document.activeElement;
 
       // Wrap at both ends, and pull focus back in if it somehow escaped

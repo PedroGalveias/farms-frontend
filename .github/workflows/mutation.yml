@@ -8,31 +8,24 @@ name: Mutation
 # each of those re-runs the whole suite until a test fails. A 4-vCPU runner gets
 # 3 workers, so budget about twice that.
 #
-# - Pull requests that touch lib/ run INCREMENTALLY: they restore main's last
-#   result file and re-test only mutants whose code or covering tests changed.
-#   Without a cached baseline the run degrades to a full one (a few minutes).
-# - Pushes to main refresh that baseline incrementally; the weekly run rebuilds
-#   it from scratch so drift (e.g. a test change Stryker could not attribute)
-#   never accumulates.
+# MANUAL ONLY. GitHub's runners are too slow for this to sit in the CI
+# pipeline (a cold full run took ~3 h), so it never runs on pull requests,
+# pushes or a schedule. Run it locally and post the summary on the PR:
+#   npm run test:mutation && npm run mutation:summary -- --post <PR number>
+# (`npx stryker run --mutate "lib/x.ts"` checks one module.) Or dispatch this
+# workflow from the Actions tab when a CI-hosted report is wanted:
+#   - "full" off (default): incremental against the last baseline saved
+#     from a dispatch on main;
+#   - "full" on: from scratch.
 # The score below `break` in stryker.config.mjs fails the job.
 
 on:
-  pull_request:
-    paths:
-      - "lib/**"
-      - "stryker.config.mjs"
-      - "vitest.config.mts"
-      - "package-lock.json"
-  push:
-    branches: [main]
-    paths:
-      - "lib/**"
-      - "stryker.config.mjs"
-      - "vitest.config.mts"
-      - "package-lock.json"
-  schedule:
-    - cron: "17 4 * * 1"
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Full run from scratch (ignore the incremental baseline)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,10 +52,9 @@ jobs:
 
       - run: npm ci
 
-      # Every run starts from main's latest baseline, if there is one. The
-      # weekly run skips it on purpose to rebuild from scratch.
+      # An incremental run starts from main's latest baseline, if there is one.
       - name: Restore incremental baseline
-        if: ${{ github.event_name != 'schedule' }}
+        if: ${{ !inputs.full }}
         uses: actions/cache/restore@v6
         with:
           path: reports/stryker-incremental.json
@@ -70,16 +62,16 @@ jobs:
           restore-keys: stryker-incremental-main-
 
       - name: Mutation test (incremental)
-        if: ${{ github.event_name != 'schedule' }}
+        if: ${{ !inputs.full }}
         run: npm run test:mutation:changed
 
       - name: Mutation test (full)
-        if: ${{ github.event_name == 'schedule' }}
+        if: ${{ inputs.full }}
         run: npm run test:mutation
 
-      # Only main writes the baseline, so a PR can never poison it.
+      # Only a dispatch on main writes the baseline, so a branch can never poison it.
       - name: Save incremental baseline
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v6
         with:
           path: reports/stryker-incremental.json

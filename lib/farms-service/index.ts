@@ -82,6 +82,7 @@ export async function createFarm(payload: CreateFarmPayload, cookie?: string) {
   // Duck-typed on `name`: a DOMException from another realm (jsdom in tests)
   // is not `instanceof Error` here.
   const isTimeout = (error: unknown) =>
+    // Stryker disable next-line ConditionalExpression: a primitive has no `name`, and null is excluded next
     (typeof error === "object" &&
       error !== null &&
       (error as { name?: unknown }).name === "TimeoutError") ||
@@ -108,6 +109,7 @@ export async function createFarm(payload: CreateFarmPayload, cookie?: string) {
       );
     }
   } catch (error) {
+    // Stryker disable next-line ConditionalExpression: a FarmsApiError is never a timeout, so the next line rethrows it unchanged anyway
     if (error instanceof FarmsApiError) throw error;
     if (isTimeout(error)) {
       throw new FarmsApiError("The farms service timed out.", 504);

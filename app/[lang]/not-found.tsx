@@ -2,7 +2,7 @@ import { localizeHref } from "@/lib/i18n-core";
 import { lang as rootLang } from "next/root-params";
 import GoBackButton from "@/components/GoBackButton";
 import SiteFooter from "@/components/SiteFooter";
-import { MESSAGES, isLocale, type Locale } from "@/lib/i18n";
+import { isLocale, translate, type Locale } from "@/lib/i18n";
 
 export default async function NotFoundPage() {
   // Same resolution as the layout: this boundary renders inside it, so the
@@ -20,16 +20,16 @@ export default async function NotFoundPage() {
           className="rise-in mt-5 max-w-3xl text-display font-extrabold leading-[0.9] tracking-[-0.045em] text-ink"
           style={{ ["--rise-delay" as string]: "80ms" }}
         >
-          {MESSAGES[locale].not_found_title_lead}{" "}
+          {translate(locale, "not_found_title_lead")}{" "}
           <span className="text-pine">
-            {MESSAGES[locale].not_found_title_accent}
+            {translate(locale, "not_found_title_accent")}
           </span>
         </h1>
         <p
           className="rise-in mt-6 max-w-xl text-lg leading-8 text-ink/60"
           style={{ ["--rise-delay" as string]: "180ms" }}
         >
-          {MESSAGES[locale].not_found_body}
+          {translate(locale, "not_found_body")}
         </p>
 
         <div
@@ -38,7 +38,7 @@ export default async function NotFoundPage() {
         >
           <GoBackButton
             fallbackHref={localizeHref("/", locale)}
-            label={MESSAGES[locale].not_found_back}
+            label={translate(locale, "not_found_back")}
           />
         </div>
       </main>

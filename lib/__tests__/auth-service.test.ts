@@ -38,7 +38,7 @@ describe("fetchCurrentUser", () => {
   it("forwards the cookie header to the backend", async () => {
     const spy = mockFetch(200, { user_id: "u1", role: "admin" });
     await fetchCurrentUser("farms-session=xyz");
-    const init = spy.mock.calls[0][1] as RequestInit;
+    const init = spy.mock.calls[0]![1] as RequestInit;
     expect((init.headers as Record<string, string>).cookie).toBe(
       "farms-session=xyz",
     );

@@ -28,6 +28,7 @@ import { FARM_CACHE_STORAGE_KEY } from "@/lib/offline-farms";
 import type { DirectoryFacets } from "@/lib/directory-facets";
 import { runViewTransition } from "@/lib/view-transitions";
 import type { DirectoryParams } from "@/lib/directory-params";
+import type { DirectorySeed } from "@/lib/directory-view";
 import type { Farm, ServiceStatus } from "@/types/farm";
 
 interface FarmsPageShellProps {
@@ -51,6 +52,11 @@ interface FarmsPageShellProps {
    * looks the same either way.
    */
   isNarrowed?: boolean;
+  /**
+   * Set when `initialFarms` is only the first page of results (plus the
+   * hero's newest farms); the full directory is then fetched after hydration.
+   */
+  seed?: DirectorySeed;
   loadError: string | null;
   serviceStatus: ServiceStatus;
 }
@@ -82,7 +88,8 @@ export default function FarmsPageShell({
   initialParams,
   initialFacets,
   isNarrowed = false,
-  loadError,
+  seed,
+  loadError: serverLoadError,
   serviceStatus,
 }: FarmsPageShellProps) {
   const t = useT();
@@ -93,7 +100,16 @@ export default function FarmsPageShell({
     initialParams,
     initialFacets,
     isNarrowed,
+    seed,
   );
+  // The server's verdict on the first page, then the full list's.
+  const loadError =
+    serverLoadError ??
+    (directory.fullListFailed
+      ? t("error_heading")
+      : directory.fullListComplete
+        ? null
+        : t("data_partial"));
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   // Mounted from the first open on, so closing keeps its typed values and the
@@ -222,7 +238,7 @@ export default function FarmsPageShell({
               month={month}
               cantonCount={directory.cantonOptions.length}
               farmCount={directory.directoryFarmCount}
-              farms={initialFarms}
+              farms={directory.farms}
               onAddFarm={requestAddFarm}
               onOpenFarm={openFarm}
               serviceStatus={serviceStatus}
@@ -230,7 +246,7 @@ export default function FarmsPageShell({
 
             {/* ---------- Bento overview (informational — no duplicate CTAs) ---------- */}
             <BentoOverview
-              farms={initialFarms}
+              farms={directory.farms}
               mostWanted={directory.mostWanted}
               onOpenFarm={openFarm}
               onSelectCategory={(category) => {
@@ -247,13 +263,13 @@ export default function FarmsPageShell({
           <EditorialTicker />
 
           {/* ---------- Recently viewed ---------- */}
-          <RecentlyViewedStrip farms={initialFarms} />
+          <RecentlyViewedStrip farms={directory.farms} />
 
           {/* ---------- Directory ---------- */}
           <div className="mt-16 scroll-mt-28" id="directory">
             <DirectoryToolbar
               activeFiltersCount={directory.activeFiltersCount}
-              farms={initialFarms}
+              farms={directory.farms}
               cantonCounts={directory.cantonCounts}
               cantonRegions={directory.cantonRegions}
               categoryCounts={directory.categoryCounts}
@@ -318,6 +334,8 @@ export default function FarmsPageShell({
 
           <DirectoryResults
             isUpdating={directory.isUpdating}
+            isLoadingAll={directory.isLoadingAll}
+            resultCount={directory.resultCount}
             dataComplete={loadError === null}
             onRetry={directory.refreshDirectory}
             distanceByFarmId={directory.distanceByFarmId}

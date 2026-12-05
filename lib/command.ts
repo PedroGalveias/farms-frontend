@@ -32,7 +32,7 @@ export function fuzzyScore(query: string, text: string): number | null {
 
   const index = t.indexOf(q);
   if (index !== -1) {
-    const onBoundary = index === 0 || /\s/.test(t[index - 1]);
+    const onBoundary = index === 0 || /\s/.test(t[index - 1] ?? "");
     // Substrings dominate; earlier and boundary-aligned hits rank higher.
     return 1000 + (onBoundary ? 100 : 40) - index;
   }

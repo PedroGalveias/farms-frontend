@@ -101,7 +101,7 @@ vi.mock("@/components/quick-search/ProductsStep", () => ({
   },
 }));
 
-const LIMIT_TEXT = en.qs_selection_limit.replace(
+const LIMIT_TEXT = en.qs_selection_limit!.replace(
   "{n}",
   String(MAX_QUICK_SEARCH_KEYS),
 );
@@ -169,7 +169,7 @@ async function renderExperience() {
 
 async function goToProductsStep() {
   await act(async () => {
-    fireEvent.click(screen.getByText(en.qs_choose_products));
+    fireEvent.click(screen.getByText(en.qs_choose_products!));
   });
   expect(currentStep()).toBe("products");
 }
@@ -212,7 +212,7 @@ describe("QuickSearchExperience URL sync", () => {
     for (const key of KEYS.slice(0, 24)) {
       await act(async () => pick(key));
     }
-    await act(async () => pick(KEYS[24]));
+    await act(async () => pick(KEYS[24]!));
     await deliverAllEchoes();
 
     expect(Math.max(...harness.lengths)).toBeLessThanOrEqual(24);
@@ -221,8 +221,8 @@ describe("QuickSearchExperience URL sync", () => {
     expect(urlProducts()).toHaveLength(24);
     expect(currentStep()).toBe("products");
 
-    await act(async () => pick(KEYS[0]));
-    await act(async () => pick(KEYS[24]));
+    await act(async () => pick(KEYS[0]!));
+    await act(async () => pick(KEYS[24]!));
     await deliverAllEchoes();
 
     expect(harness.latest.selected).toEqual([...KEYS.slice(1, 24), KEYS[24]]);
@@ -233,7 +233,7 @@ describe("QuickSearchExperience URL sync", () => {
     await renderExperience();
     await goToProductsStep();
 
-    await act(async () => pick(KEYS[0]));
+    await act(async () => pick(KEYS[0]!));
     await deliverAllEchoes();
     await act(async () => pick(RAW_GROUP));
     await deliverAllEchoes();
@@ -247,10 +247,10 @@ describe("QuickSearchExperience URL sync", () => {
     await goToProductsStep();
 
     await act(async () => {
-      pick(KEYS[0]);
+      pick(KEYS[0]!);
     });
     await act(async () => {
-      pick(KEYS[1]);
+      pick(KEYS[1]!);
     });
     expect(pendingEchoes).toHaveLength(2);
 
@@ -265,10 +265,10 @@ describe("QuickSearchExperience URL sync", () => {
   it("adopts an external same-route navigation", async () => {
     await renderExperience();
     await goToProductsStep();
-    await act(async () => pick(KEYS[0]));
+    await act(async () => pick(KEYS[0]!));
     await deliverAllEchoes();
 
-    const search = new URLSearchParams({ products: KEYS[3], match: "any" });
+    const search = new URLSearchParams({ products: KEYS[3]!, match: "any" });
     setLocation(search.toString());
     await act(async () => {
       harness.setSearch(`?${search.toString()}`);
@@ -281,11 +281,11 @@ describe("QuickSearchExperience URL sync", () => {
   it("clears the selection and returns to products when the URL drops it", async () => {
     await renderExperience();
     await goToProductsStep();
-    await act(async () => pick(KEYS[0]));
+    await act(async () => pick(KEYS[0]!));
     await deliverAllEchoes();
     // Leave the products step so the return to it is observable.
     await act(async () => {
-      fireEvent.click(screen.getByText(new RegExp(en.qs_step_location)));
+      fireEvent.click(screen.getByText(new RegExp(en.qs_step_location!)));
     });
     expect(currentStep()).toBe("not-products");
 

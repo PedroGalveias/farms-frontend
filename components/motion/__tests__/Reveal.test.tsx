@@ -79,9 +79,9 @@ describe("Reveal", () => {
     expect(el.className).toBe("reveal");
     expect(el.style.getPropertyValue("--reveal-delay")).toBe("120ms");
 
-    act(() => observers[0].cb([{ isIntersecting: true }]));
+    act(() => observers[0]!.cb([{ isIntersecting: true }]));
     expect(el.className).toBe("reveal is-visible");
-    expect(observers[0].disconnect).toHaveBeenCalled();
+    expect(observers[0]!.disconnect).toHaveBeenCalled();
   });
 
   it("does nothing when disabled", () => {

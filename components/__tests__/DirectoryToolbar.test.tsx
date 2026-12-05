@@ -169,14 +169,14 @@ describe("DirectoryToolbar", () => {
     const props = renderToolbar();
     // Category chips are labelled with their localized name.
     const veg = screen.getAllByRole("button", { name: /vegetables/i })[0];
-    fireEvent.click(veg);
+    fireEvent.click(veg!);
     expect(props.onToggleCategory).toHaveBeenCalled();
   });
 
   it("Add a farm fires onCreateFarm", () => {
     const props = renderToolbar();
     const add = screen.getAllByRole("button", { name: /add a farm/i })[0];
-    fireEvent.click(add);
+    fireEvent.click(add!);
     expect(props.onCreateFarm).toHaveBeenCalled();
   });
 

@@ -133,7 +133,7 @@ describe("getNearestFarms", () => {
       longitude: 7.45,
     });
     expect(result.map((r) => r.farm.id)).toEqual(["a", "b", "c"]);
-    expect(result[0].distanceKm).toBeLessThanOrEqual(result[1].distanceKm);
+    expect(result[0]!.distanceKm).toBeLessThanOrEqual(result[1]!.distanceKm);
   });
 
   it("honors the limit and skips unparseable coordinates", () => {
@@ -190,7 +190,7 @@ describe("getQuickSearchResults", () => {
       selectedProducts: ["Vegetables"],
     });
     expect(results.map((r) => r.farm.id)).toEqual(["bern", "zurich"]);
-    expect(results[0].distanceKm).toBeLessThan(results[1].distanceKm!);
+    expect(results[0]!.distanceKm).toBeLessThan(results[1]!.distanceKm!);
   });
 
   it("matchMode 'all' requires every selected product", () => {
@@ -233,8 +233,10 @@ describe("getQuickSearchResults", () => {
       matchMode: "any",
       selectedProducts: ["Vegetables"],
     });
-    expect(results[0].farm.id).toBe("zurich");
-    expect(results[0].locationScore).toBeGreaterThan(results[1].locationScore);
+    expect(results[0]!.farm.id).toBe("zurich");
+    expect(results[0]!.locationScore).toBeGreaterThan(
+      results[1]!.locationScore,
+    );
   });
 });
 
@@ -263,7 +265,7 @@ describe("getQuickSearchProducts", () => {
       makeFarm({ categories: ["Milchprodukte"] }),
       makeFarm({ categories: ["Gemüse"] }),
     ]);
-    expect(products[0].category).toBe("Milchprodukte");
+    expect(products[0]!.category).toBe("Milchprodukte");
   });
 });
 

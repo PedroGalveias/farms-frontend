@@ -32,6 +32,8 @@ import type { DirectoryViewMode, Farm, FarmSortOption } from "@/types/farm";
 import { useDirectoryFilter } from "./useDirectoryFilter";
 import { useDirectoryPaging } from "./useDirectoryPaging";
 import { useDirectoryUrlState } from "./useDirectoryUrlState";
+import { useFullDirectory } from "./useFullDirectory";
+import type { DirectorySeed } from "@/lib/directory-view";
 
 export { PAGE_SIZE } from "./useDirectoryPaging";
 export { SEARCH_URL_DEBOUNCE_MS } from "./useDirectoryUrlState";
@@ -62,8 +64,18 @@ export function useFarmDirectory(
   // change may widen beyond that subset and therefore has to re-run the server
   // component instead of filtering the partial array in place.
   isNarrowed = false,
+  // The server rendered only the first page of results for `initialParams`
+  // (audit A5): `initialFarms` is that page plus the hero's newest farms, and
+  // the whole directory is fetched after hydration. Without a seed,
+  // `initialFarms` is already everything the directory needs.
+  seed?: DirectorySeed,
 ) {
   const t = useT();
+  const full = useFullDirectory(seed !== undefined);
+  // Every farm the client has: the full list once loaded, else what the
+  // server sent.
+  const farms = seed && full.farms ? full.farms : initialFarms;
+  const haveAll = !seed || full.farms !== null;
 
   const [originCoords, setOriginCoords] = useState<GeolocationCoords | null>(
     null,
@@ -104,7 +116,9 @@ export function useFarmDirectory(
     refreshDirectory,
   } = useDirectoryUrlState({
     initialParams,
-    isNarrowed,
+    // With a seed, a change the first page cannot show waits for the full
+    // list instead of asking the server for a narrowed one.
+    isNarrowed: seed ? false : isNarrowed,
     hydrated,
     hasOrigin: originCoords !== null,
   });
@@ -135,15 +149,46 @@ export function useFarmDirectory(
 
   const deferredSearchTerm = useDeferredValue(params.searchTerm);
   const filtered = useDirectoryFilter({
-    farms: initialFarms,
+    farms,
     params: { ...params, searchTerm: deferredSearchTerm },
     initialParams,
     initialFacets,
-    isNarrowed,
+    isNarrowed: seed ? false : isNarrowed,
     originCoords,
   });
   const { facets, quickCategories, activeRadiusKm } = filtered;
   const { visibleCount, loadMore } = useDirectoryPaging(filtered.filterKey);
+
+  // Until the full list lands, the seed answers exactly one filter state (and
+  // the list view only: a map of one page would be a wrong map). Anything else
+  // waits: a filter over the first page is never presented as a result.
+  const seedRows = useMemo((): Farm[] => {
+    if (!seed) return [];
+    const byId = new Map(initialFarms.map((farm) => [farm.id, farm]));
+    return seed.resultIds.flatMap((id) => byId.get(id) ?? []);
+  }, [seed, initialFarms]);
+  const fullListFailed = !haveAll && full.status === "failed";
+  const awaitingAll =
+    !haveAll &&
+    (filtered.filterKey !== seed?.filterKey || params.viewMode === "map");
+  const results: {
+    visibleFarms: Farm[];
+    resultCount: number;
+    categoryCounts: Record<string, number>;
+    cantonCounts: Record<string, number>;
+  } = haveAll
+    ? {
+        visibleFarms: filtered.visibleFarms,
+        resultCount: filtered.visibleFarms.length,
+        categoryCounts: filtered.categoryCounts,
+        cantonCounts: filtered.cantonCounts,
+      }
+    : {
+        visibleFarms: awaitingAll ? [] : seedRows,
+        resultCount: awaitingAll ? 0 : (seed?.resultCount ?? 0),
+        categoryCounts: seed?.categoryCounts ?? filtered.categoryCounts,
+        cantonCounts: seed?.cantonCounts ?? filtered.cantonCounts,
+      };
 
   // "Most wanted" = this device's most-searched products/categories, blended
   // (today: just local) and padded with the most-available categories so it's
@@ -173,6 +218,12 @@ export function useFarmDirectory(
     params.selectedCategories.length > 0,
     activeRadiusKm !== null,
   ].filter(Boolean).length;
+
+  const reloadFull = full.reload;
+  const refreshAll = useCallback(() => {
+    if (seed) reloadFull();
+    refreshDirectory();
+  }, [seed, reloadFull, refreshDirectory]);
 
   const resetFilters = useCallback(
     () => dispatch({ type: "resetFilters" }),
@@ -241,24 +292,33 @@ export function useFarmDirectory(
     locationError,
     isRefreshing,
     isNavigating,
-    isUpdating,
+    isUpdating: isUpdating || (awaitingAll && !fullListFailed),
+    /** The full list is still on its way; only the first page is here. */
+    isLoadingAll: !haveAll && !fullListFailed,
+    /** The full list could not be fetched (the first page still shows). */
+    fullListFailed,
+    /** False when the fetched full list is partial. */
+    fullListComplete: !seed || full.complete,
+    /** Every farm the client has (the full list once loaded). */
+    farms,
     originCoords,
     effectiveSort: filtered.effectiveSort,
     // derived data
     cantonOptions: facets.cantons,
     cantonRegions,
     orderedCategoryOptions: filtered.orderedCategoryOptions,
-    categoryCounts: filtered.categoryCounts,
-    cantonCounts: filtered.cantonCounts,
+    categoryCounts: results.categoryCounts,
+    cantonCounts: results.cantonCounts,
     allCantonCounts: facets.cantonCounts,
     directoryFarmCount: facets.total,
     mostWanted,
     distanceByFarmId: filtered.distanceByFarmId,
-    visibleFarms: filtered.visibleFarms,
+    visibleFarms: results.visibleFarms,
+    resultCount: results.resultCount,
     activeFiltersCount,
     // setters / handlers
     ...setters,
-    refreshDirectory,
+    refreshDirectory: refreshAll,
     resetFilters,
     toggleCategory,
     locateMe,

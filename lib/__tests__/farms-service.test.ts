@@ -43,6 +43,11 @@ describe("canonicalizeFarmsQuery", () => {
     );
   });
 
+  it("drops a category list that is empty once trimmed", () => {
+    expect(canonicalizeFarmsQuery({ categories: [" ", ""] })).toEqual({});
+    expect(canonicalizeFarmsQuery({ categories: [] })).toEqual({});
+  });
+
   it("gives semantically equivalent queries one stable representation", () => {
     expect(
       canonicalizeFarmsQuery({
@@ -102,7 +107,7 @@ describe("getFarms — response-shape tolerance", () => {
 
     expect(farms).toHaveLength(1);
     // English group slug is folded to the canonical German catalog key.
-    expect(farms[0].categories).toEqual(["Früchte"]);
+    expect(farms[0]!.categories).toEqual(["Früchte"]);
   });
 
   it("still reads the older bare-array shape (no pagination)", async () => {
@@ -113,7 +118,7 @@ describe("getFarms — response-shape tolerance", () => {
     const farms = await getFarms();
 
     expect(farms).toHaveLength(1);
-    expect(farms[0].categories).toEqual(["Früchte"]);
+    expect(farms[0]!.categories).toEqual(["Früchte"]);
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
@@ -133,7 +138,7 @@ describe("getFarms — response-shape tolerance", () => {
 
     const farms = await getFarms();
 
-    expect(farms[0].products).toEqual(products);
+    expect(farms[0]!.products).toEqual(products);
   });
 
   it("uppercases a product's stock status so the UI's checks hold", async () => {
@@ -161,7 +166,7 @@ describe("getFarms — response-shape tolerance", () => {
 
     const farms = await getFarms();
 
-    expect(farms[0].products?.map((p) => p.status)).toEqual([
+    expect(farms[0]!.products?.map((p) => p.status)).toEqual([
       "SEASONAL",
       "UNAVAILABLE",
     ]);
@@ -183,7 +188,7 @@ describe("getFarms — response-shape tolerance", () => {
 
     const farms = await getFarms();
 
-    expect(farms[0].products?.[0].status).toBe("AVAILABLE");
+    expect(farms[0]!.products?.[0]!.status).toBe("AVAILABLE");
   });
 
   it("throws FarmsApiError on an unexpected shape", async () => {
@@ -214,8 +219,8 @@ describe("getFarms — cursor pagination", () => {
     expect(spy).toHaveBeenCalledTimes(2);
     // The first page carries no offset; the second forwards it as `offset=`
     // (the backend paginates by offset — `after=` would be silently ignored).
-    expect(String(spy.mock.calls[0][0])).not.toContain("offset=");
-    expect(String(spy.mock.calls[1][0])).toContain("offset=100");
+    expect(String(spy.mock.calls[0]![0])).not.toContain("offset=");
+    expect(String(spy.mock.calls[1]![0])).toContain("offset=100");
   });
 
   it("dedupes farms that repeat across pages (defensive)", async () => {
@@ -438,7 +443,7 @@ describe("getFarms — partial-failure tolerance", () => {
     await getFarms();
 
     expect(timeouts).toHaveLength(2);
-    expect(timeouts[0]).toBeGreaterThan(timeouts[1]);
+    expect(timeouts[0]).toBeGreaterThan(timeouts[1]!);
     expect(timeouts[0]).toBeGreaterThanOrEqual(15_000);
   });
 });
@@ -684,16 +689,16 @@ describe("getFarmById", () => {
 
     expect(farm?.id).toBe("f1");
     expect(spy).toHaveBeenCalledTimes(1);
-    const url = new URL(String(spy.mock.calls[0][0]));
+    const url = new URL(String(spy.mock.calls[0]![0]));
     expect(url.pathname).toMatch(/\/farms\/f1$/);
   });
 
   it("passes the locale through so labels come back translated", async () => {
     const spy = mockFetchSequence(jsonResponse({ ...makeFarm(), lang: "de" }));
     await getFarmById("f1", "de");
-    expect(new URL(String(spy.mock.calls[0][0])).searchParams.get("lang")).toBe(
-      "de",
-    );
+    expect(
+      new URL(String(spy.mock.calls[0]![0])).searchParams.get("lang"),
+    ).toBe("de");
   });
 
   it("encodes the id rather than splicing it into the path", async () => {
@@ -701,7 +706,7 @@ describe("getFarmById", () => {
     // able to reshape the request.
     const spy = mockFetchSequence(jsonResponse({ ...makeFarm({ id: "a/b" }) }));
     await getFarmById("a/b");
-    expect(String(spy.mock.calls[0][0])).toContain("a%2Fb");
+    expect(String(spy.mock.calls[0]![0])).toContain("a%2Fb");
   });
 
   it("returns null for 404 instead of throwing", async () => {
@@ -744,7 +749,7 @@ describe("getFarmById", () => {
 
     const farm = await getFarmById("f1");
 
-    expect(farm?.products?.[0].status).toBe("AVAILABLE");
+    expect(farm?.products?.[0]!.status).toBe("AVAILABLE");
     expect(farm?.categories).toEqual(["Früchte", "Milchprodukte"]);
   });
 });
@@ -754,7 +759,7 @@ it("walks the list in the default locale for every locale", async () => {
   // Restore locale-keyed lists if that backend contract starts translating rows.
   const spy = mockFetchSequence(jsonResponse([]));
   await getFarms();
-  expect(new URL(String(spy.mock.calls[0][0])).searchParams.get("lang")).toBe(
+  expect(new URL(String(spy.mock.calls[0]![0])).searchParams.get("lang")).toBe(
     "en",
   );
 });
@@ -852,7 +857,7 @@ describe("createFarm", () => {
 
     await createFarm(PAYLOAD, "session=abc");
 
-    const [, init] = spy.mock.calls[0];
+    const [, init] = spy.mock.calls[0]!;
     expect(JSON.parse(String(init?.body)).idempotency_key).toBe(
       PAYLOAD.idempotency_key,
     );

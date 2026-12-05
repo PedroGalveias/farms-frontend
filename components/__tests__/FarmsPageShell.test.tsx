@@ -173,7 +173,7 @@ describe("FarmsPageShell directory results", () => {
 
     await userEvent.click(
       screen.getByRole("button", {
-        name: `${tr("nearest_view")}: ${FARMS[0].name}`,
+        name: `${tr("nearest_view")}: ${FARMS[0]!.name}`,
       }),
     );
     expect(await screen.findByTestId("detail-sheet")).toBeInTheDocument();

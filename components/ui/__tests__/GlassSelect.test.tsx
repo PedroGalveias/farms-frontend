@@ -244,7 +244,7 @@ describe("GlassSelect", () => {
 
       fireEvent.keyDown(list, { key: "End" });
       fireEvent.keyDown(list, { key: "Enter" });
-      expect(onChange).toHaveBeenCalledWith(OPTIONS[OPTIONS.length - 1].value);
+      expect(onChange).toHaveBeenCalledWith(OPTIONS[OPTIONS.length - 1]!.value);
     });
   });
 

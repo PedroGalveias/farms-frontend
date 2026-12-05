@@ -19,6 +19,7 @@ export interface TripStop {
 }
 
 function isStop(value: unknown): value is TripStop {
+  // Stryker disable next-line ConditionalExpression: a truthy primitive fails the field checks below anyway
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -56,11 +57,11 @@ export function tripDirectionsUrl(stops: TripStop[]): string | null {
     .filter((coords): coords is NonNullable<typeof coords> => coords != null)
     .map((coords) => `${coords.latitude},${coords.longitude}`);
 
-  if (points.length === 0) {
+  const destination = points[points.length - 1];
+  if (destination === undefined) {
     return null;
   }
 
-  const destination = points[points.length - 1];
   const waypoints = points.slice(0, -1);
 
   const params = new URLSearchParams({

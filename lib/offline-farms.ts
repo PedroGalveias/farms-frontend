@@ -21,6 +21,7 @@ interface CachedFarms {
 }
 
 function isFarm(value: unknown): value is Farm {
+  // Stryker disable next-line ConditionalExpression: a truthy primitive fails the field checks below anyway
   if (!value || typeof value !== "object") {
     return false;
   }

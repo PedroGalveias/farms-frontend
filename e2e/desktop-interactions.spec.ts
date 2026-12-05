@@ -53,7 +53,7 @@ test.describe("desktop master–detail & directory interactions", () => {
     const alpha = await dock.evaluate((el) => {
       const bg = getComputedStyle(el).backgroundColor;
       const match = bg.match(/rgba?\(([^)]+)\)/);
-      const parts = match ? match[1].split(",").map(parseFloat) : [];
+      const parts = match ? match[1]!.split(",").map(parseFloat) : [];
       return parts.length === 4 ? parts[3] : 1;
     });
     expect(alpha).toBeGreaterThan(0.2);

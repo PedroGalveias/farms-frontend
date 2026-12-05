@@ -113,7 +113,7 @@ describe("DirectoryResults", () => {
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveTextContent(tr("toolbar_refresh"));
-    await userEvent.click(buttons[0]);
+    await userEvent.click(buttons[0]!);
     expect(props.onRetry).toHaveBeenCalledOnce();
   });
 

@@ -57,7 +57,7 @@ describe("SeasonalCalendar with reminders", () => {
     await user.click(
       within(june).getAllByRole("button", {
         name: "Reminder on — tap to turn off",
-      })[0],
+      })[0]!,
     );
     expect(localStorage.getItem("farms.seasonalReminders")).toBe("[]");
   });

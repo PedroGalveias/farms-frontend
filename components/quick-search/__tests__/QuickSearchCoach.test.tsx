@@ -29,7 +29,7 @@ describe("QuickSearchCoach", () => {
     });
     expect(screen.getByText(/three quick steps/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]!);
     expect(screen.queryByText(/three quick steps/)).not.toBeInTheDocument();
     expect(localStorage.getItem("farms.qsCoachSeen")).toBe("1");
   });
@@ -61,7 +61,7 @@ describe("QuickSearchCoach", () => {
     act(() => {
       vi.advanceTimersByTime(700);
     });
-    fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[1]!);
     expect(screen.queryByText(/three quick steps/)).not.toBeInTheDocument();
   });
 });

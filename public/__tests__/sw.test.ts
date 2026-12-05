@@ -192,9 +192,9 @@ describe("service worker asset caching", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     await settle();
     expect(cache.put).toHaveBeenCalledTimes(1);
-    await expect((cache.put.mock.calls[0][1] as Response).text()).resolves.toBe(
-      "fresh",
-    );
+    await expect(
+      (cache.put.mock.calls[0]![1] as Response).text(),
+    ).resolves.toBe("fresh");
   });
 
   it.each([
@@ -215,7 +215,7 @@ describe("service worker asset caching", () => {
       await settle();
       expect(cache.put).toHaveBeenCalledTimes(1);
       await expect(
-        (cache.put.mock.calls[0][1] as Response).text(),
+        (cache.put.mock.calls[0]![1] as Response).text(),
       ).resolves.toBe("fresh");
     },
   );
@@ -461,7 +461,7 @@ describe("service worker install precache (C1)", () => {
 
     await install();
 
-    const stored = cache.put.mock.calls[0][1] as Response;
+    const stored = cache.put.mock.calls[0]![1] as Response;
     expect(stored.redirected).toBe(false);
     expect(stored.headers.get("Content-Type")).toBe("text/html");
     await expect(stored.text()).resolves.toBe("Deutsch offline");
@@ -496,9 +496,9 @@ describe("service worker clones before the page consumes the body", () => {
     await settle();
 
     expect(cache.put).toHaveBeenCalledTimes(1);
-    await expect((cache.put.mock.calls[0][1] as Response).text()).resolves.toBe(
-      body,
-    );
+    await expect(
+      (cache.put.mock.calls[0]![1] as Response).text(),
+    ).resolves.toBe(body);
   });
 });
 

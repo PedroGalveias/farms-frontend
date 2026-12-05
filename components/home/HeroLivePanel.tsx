@@ -6,6 +6,7 @@ import { ArrowRight, Sparkles } from "lucide-react";
 import CountUp from "@/components/motion/CountUp";
 import { useLanguage, useT } from "@/components/i18n/LanguageProvider";
 import { zurichMonthIndex } from "@/lib/farms";
+import { NEWEST_FARMS_LIMIT } from "@/lib/directory-view";
 import { SEASONAL_BY_MONTH, produceEmoji, produceLabel } from "@/lib/seasonal";
 import type { Farm } from "@/types/farm";
 
@@ -18,7 +19,6 @@ interface HeroLivePanelProps {
 }
 
 const IN_SEASON_LIMIT = 4;
-const NEWEST_LIMIT = 3;
 
 /**
  * The hero pane as a living dashboard: what's in season this month, the
@@ -51,7 +51,7 @@ export default function HeroLivePanel({
       const index = top.findIndex((entry) => time > entry.time);
       if (index < 0) top.push({ farm, time });
       else top.splice(index, 0, { farm, time });
-      if (top.length > NEWEST_LIMIT) top.pop();
+      if (top.length > NEWEST_FARMS_LIMIT) top.pop();
     }
     return top.map(({ farm }) => farm);
   }, [farms]);

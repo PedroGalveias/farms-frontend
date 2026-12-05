@@ -80,7 +80,7 @@ describe("HapticTap wide", () => {
     }
 
     // A tap landing on ANY tile still reaches the button's handler.
-    fireEvent.click(toggles[toggles.length - 1]);
+    fireEvent.click(toggles[toggles.length - 1]!);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

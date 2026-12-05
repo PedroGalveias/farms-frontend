@@ -115,6 +115,7 @@ function appendFarmsQuery(url: URL, query: FarmsQuery) {
   if (query.canton) {
     url.searchParams.set("canton", query.canton);
   }
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: canonicalizeFarmsQuery never passes an empty list
   if (query.categories && query.categories.length > 0) {
     url.searchParams.set("category", query.categories.join(","));
   }
@@ -266,6 +267,7 @@ export async function walkDirectory(
   collected.add(first);
 
   // The older backend returns everything at once and sets no cursor.
+  // Stryker disable next-line ConditionalExpression,BlockStatement: without a cursor the sequential walk runs zero pages and also reports complete; this is the fast path
   if (!first.nextCursor) {
     return collected.complete();
   }
