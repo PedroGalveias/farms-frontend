@@ -59,8 +59,9 @@ export function validateFarmForm(values: FarmFormValues): FarmFormErrors {
     errors.canton = "form_err_canton_invalid";
   }
 
-  const latitude = Number.parseFloat(values.latitude.trim());
-  const longitude = Number.parseFloat(values.longitude.trim());
+  // parseFloat already skips surrounding whitespace, so no trim() here.
+  const latitude = Number.parseFloat(values.latitude);
+  const longitude = Number.parseFloat(values.longitude);
 
   if (Number.isNaN(latitude)) {
     errors.latitude = "form_err_lat_invalid";
@@ -97,8 +98,8 @@ export function validateFarmForm(values: FarmFormValues): FarmFormErrors {
 }
 
 export function toCreateFarmInput(values: FarmFormValues): CreateFarmInput {
-  const latitude = Number.parseFloat(values.latitude.trim());
-  const longitude = Number.parseFloat(values.longitude.trim());
+  const latitude = Number.parseFloat(values.latitude);
+  const longitude = Number.parseFloat(values.longitude);
 
   return {
     address: values.address.trim(),

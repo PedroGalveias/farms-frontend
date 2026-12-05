@@ -28,6 +28,8 @@ export default defineConfig({
       "**/dist/**",
       "e2e/**",
       ".claude/**",
+      // Stryker copies the repo into its sandbox; never collect that copy.
+      "**/.stryker-tmp/**",
     ],
     coverage: {
       provider: "v8",

@@ -12,3 +12,5 @@ next-env.d.ts
 
 # Local reviewer scratch artifacts
 .consensus/
+.stryker-tmp/
+reports/

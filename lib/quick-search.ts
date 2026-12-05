@@ -63,6 +63,7 @@ export function parseQuickSearchKeys(
   raw: string | null | undefined,
   limit = MAX_QUICK_SEARCH_KEYS,
 ): string[] {
+  // Stryker disable next-line StringLiteral: any non-key fallback parses to [] too
   return quickSearchKeysFrom((raw ?? "").split(","), limit);
 }
 
@@ -139,8 +140,10 @@ function categoryNormalizer() {
   const cache = new Map<string, string>();
   return (category: string) => {
     let normalized = cache.get(category);
+    // Stryker disable next-line ConditionalExpression,CallExpression: a memo — skipping it only recomputes the same value
     if (normalized === undefined) {
       normalized = normalizeSearchValue(category);
+      // Stryker disable next-line CallExpression: a memo — skipping it only recomputes the same value
       cache.set(category, normalized);
     }
     return normalized;
@@ -254,6 +257,7 @@ function getLocationScore(
   }
 
   if (
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: a single token is the whole query, already scored 3 above
     queryTokens.length > 1 &&
     queryTokens.every((token) => haystack.includes(token))
   ) {
@@ -285,8 +289,10 @@ export function getQuickSearchResults({
   }
 
   const normalizedQuery = location.coordinates
-    ? ""
+    ? // Stryker disable next-line StringLiteral: with coordinates the place score is never used to rank
+      ""
     : normalizeSearchValue(location.label);
+  // Stryker disable next-line MethodExpression: the normalised query has no empty tokens to drop
   const queryTokens = normalizedQuery.split(" ").filter(Boolean);
 
   const results: QuickSearchResult[] = [];
@@ -431,6 +437,7 @@ export interface LastQuickSearch {
 
 export function readLastQuickSearch(): LastQuickSearch | null {
   const parsed = readStorageJson(LAST_SEARCH_STORAGE_KEY);
+  // Stryker disable next-line ConditionalExpression: non-objects also fall through to "no products" below
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return null;
   }

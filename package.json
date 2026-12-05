@@ -25,6 +25,8 @@
     "pretest:coverage": "npm run check:runtime",
     "test:coverage": "vitest run --coverage",
     "coverage:ratchet": "node scripts/coverage-ratchet.mjs update",
+    "test:mutation": "stryker run",
+    "test:mutation:changed": "stryker run --incremental",
     "test:e2e": "playwright test",
     "perf:probe": "node scripts/perf-probe.mjs",
     "format": "prettier --write .",
@@ -35,7 +37,9 @@
     "postcss": "^8.5.25",
     "brace-expansion@>=3.0.0 <5.0.9": "^5.0.9",
     "playwright-core": "1.65.2",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.10",
+    "qs@<6.17.1": "^6.17.1"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
@@ -54,6 +58,8 @@
     "@axe-core/playwright": "^4.12.1",
     "@next/bundle-analyzer": "^16.5.0",
     "@playwright/test": "^1.65.2",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^7.0.0",
