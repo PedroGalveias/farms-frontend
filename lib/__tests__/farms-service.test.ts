@@ -43,6 +43,11 @@ describe("canonicalizeFarmsQuery", () => {
     );
   });
 
+  it("drops a category list that is empty once trimmed", () => {
+    expect(canonicalizeFarmsQuery({ categories: [" ", ""] })).toEqual({});
+    expect(canonicalizeFarmsQuery({ categories: [] })).toEqual({});
+  });
+
   it("gives semantically equivalent queries one stable representation", () => {
     expect(
       canonicalizeFarmsQuery({

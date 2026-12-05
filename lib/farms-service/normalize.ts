@@ -17,6 +17,7 @@ const STOCK_STATUSES: readonly StockStatus[] = [
  * Anything unrecognised falls back to AVAILABLE — the neutral "no badge" state.
  */
 function normalizeStockStatus(status: unknown): StockStatus {
+  // Stryker disable next-line StringLiteral: any non-status fallback lands on AVAILABLE below
   const upper = typeof status === "string" ? status.toUpperCase() : "";
   return (STOCK_STATUSES as readonly string[]).includes(upper)
     ? (upper as StockStatus)
@@ -58,6 +59,7 @@ export interface FarmsPage {
 export function parseFarmsPage(body: unknown): FarmsPage {
   if (
     body !== null &&
+    // Stryker disable next-line ConditionalExpression: a non-null primitive has no `farms` array, so the last check rejects it
     typeof body === "object" &&
     !Array.isArray(body) &&
     Array.isArray((body as { farms?: unknown }).farms)
