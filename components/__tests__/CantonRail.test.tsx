@@ -44,7 +44,7 @@ describe("CantonRail", () => {
 
   it("selects a canton on tap and clears it on a second tap", () => {
     const onSelect = renderRail();
-    fireEvent.click(screen.getAllByRole("button")[0]);
+    fireEvent.click(screen.getAllByRole("button")[0]!);
     expect(onSelect).toHaveBeenCalledWith("BE");
 
     const onSelectActive = vi.fn();

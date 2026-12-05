@@ -74,12 +74,15 @@ export function routeGroupFor(pathname: string): RouteGroup {
 
   // Query and hash are not part of the route, and a query string is free-text
   // that must never reach a label.
-  const path = pathname.split(/[?#]/)[0];
+  const path = pathname.split(/[?#]/)[0] ?? "";
 
   const segments = path.split("/").filter(Boolean);
 
   // Drop a leading locale. English is unprefixed, so this is optional.
-  if (segments.length > 0 && (LOCALE_CODES as string[]).includes(segments[0])) {
+  if (
+    segments.length > 0 &&
+    (LOCALE_CODES as string[]).includes(segments[0] ?? "")
+  ) {
     segments.shift();
   }
 
@@ -93,7 +96,7 @@ export function routeGroupFor(pathname: string): RouteGroup {
   }
 
   if (segments.length === 2) {
-    return DYNAMIC_PARENTS[segments[0]] ?? "other";
+    return DYNAMIC_PARENTS[segments[0] ?? ""] ?? "other";
   }
 
   return "other";

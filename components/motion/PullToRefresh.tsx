@@ -37,15 +37,17 @@ export default function PullToRefresh({
   useEffect(() => {
     const onTouchStart = (event: TouchEvent) => {
       // Only arm at the very top, single finger.
-      if (window.scrollY > 0 || event.touches.length !== 1) return;
-      state.current.startY = event.touches[0].clientY;
+      const touch = event.touches[0];
+      if (window.scrollY > 0 || event.touches.length !== 1 || !touch) return;
+      state.current.startY = touch.clientY;
       state.current.tracking = true;
       state.current.armed = false;
     };
 
     const onTouchMove = (event: TouchEvent) => {
-      if (!state.current.tracking) return;
-      const delta = event.touches[0].clientY - state.current.startY;
+      const touch = event.touches[0];
+      if (!state.current.tracking || !touch) return;
+      const delta = touch.clientY - state.current.startY;
       // Upward move (or scrolled away from top) cancels.
       if (delta <= 0 || window.scrollY > 0) {
         state.current.tracking = false;

@@ -20,7 +20,7 @@ export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const [, first, ...rest] = pathname.split("/");
 
-  if (PREFIXED.includes(first)) {
+  if (first !== undefined && PREFIXED.includes(first)) {
     return NextResponse.next();
   }
 

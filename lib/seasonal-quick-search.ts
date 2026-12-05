@@ -18,12 +18,14 @@ import {
  * actually due, so it now loads with that nudge instead of with the app.
  */
 export function produceToQuickSearchKeys(produceKeys: string[]): string[] {
-  const keys = produceKeys
-    .filter((key) => key in SEASONAL_PRODUCE)
-    .map((key) => {
-      const germanName = SEASONAL_PRODUCE[key].labels.de;
-      return germanName in PRODUCTS ? germanName : PRODUCE_GROUP[key];
-    });
+  const keys: string[] = [];
+  for (const key of produceKeys) {
+    const produce = SEASONAL_PRODUCE[key];
+    if (!produce) continue;
+    const germanName = produce.labels.de;
+    const quickKey = germanName in PRODUCTS ? germanName : PRODUCE_GROUP[key];
+    if (quickKey) keys.push(quickKey);
+  }
   return Array.from(new Set(keys));
 }
 

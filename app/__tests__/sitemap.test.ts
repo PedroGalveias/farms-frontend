@@ -53,9 +53,9 @@ describe("sitemap", () => {
       "https://farms.example/farm/a%20b",
       "https://farms.example/farm/c",
     ]);
-    expect(farms[0].lastModified).toBe("2026-02-02T00:00:00Z");
-    expect(farms[1].lastModified).toBe("2026-01-01T00:00:00Z");
-    expect(farms[0].alternates?.languages?.fr).toBe(
+    expect(farms[0]!.lastModified).toBe("2026-02-02T00:00:00Z");
+    expect(farms[1]!.lastModified).toBe("2026-01-01T00:00:00Z");
+    expect(farms[0]!.alternates?.languages?.fr).toBe(
       "https://farms.example/fr/farm/a%20b",
     );
   });

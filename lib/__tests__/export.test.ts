@@ -69,16 +69,16 @@ describe("farmsToCsv — formula injection", () => {
   ])("prefixes a leading %s so it imports as text", (name) => {
     const row = farmsToCsv(withName(name)).split("\r\n")[1];
     // The cell content starts with the apostrophe, not the dangerous character.
-    expect(row.replace(/^"/, "").startsWith("'")).toBe(true);
+    expect(row!.replace(/^"/, "").startsWith("'")).toBe(true);
   });
 
   it("leaves genuine negative numbers numeric", () => {
     const row = farmsToCsv(withName("-5")).split("\r\n")[1];
-    expect(row.startsWith("-5")).toBe(true);
+    expect(row!.startsWith("-5")).toBe(true);
   });
 
   it("still escapes quotes and commas per RFC 4180", () => {
     const row = farmsToCsv(withName('Hof "Berg", Süd')).split("\r\n")[1];
-    expect(row.startsWith('"Hof ""Berg"", Süd"')).toBe(true);
+    expect(row!.startsWith('"Hof ""Berg"", Süd"')).toBe(true);
   });
 });

@@ -55,7 +55,7 @@ describe("rankCommands", () => {
   it("weights label matches above hint matches", () => {
     // "bern" is only in the hints; "Berghof" matches it as a label prefix too.
     const ranked = rankCommands("ber", items);
-    expect(ranked[0].id).toBe("1"); // Berghof — label hit wins
+    expect(ranked[0]!.id).toBe("1"); // Berghof — label hit wins
   });
 
   it("honours the result limit", () => {

@@ -61,13 +61,14 @@ export function deviceClassFrom(headers: Headers): DeviceClass {
 
 /** Google's rating bands, recomputed rather than trusted from the payload. */
 export function ratingFor(metric: VitalMetric, value: number): string {
-  const [good, poor] = {
+  const bands: Record<VitalMetric, readonly [good: number, poor: number]> = {
     LCP: [2500, 4000],
     INP: [200, 500],
     CLS: [0.1, 0.25],
     FCP: [1800, 3000],
     TTFB: [800, 1800],
-  }[metric];
+  };
+  const [good, poor] = bands[metric];
   if (value <= good) return "good";
   return value <= poor ? "needs-improvement" : "poor";
 }

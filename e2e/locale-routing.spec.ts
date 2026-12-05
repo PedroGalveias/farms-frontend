@@ -34,7 +34,7 @@ test.describe("locale routing", () => {
       maxRedirects: 0,
     });
     expect(response.status()).toBe(308);
-    expect(new URL(response.headers().location, "http://x").pathname).toBe(
+    expect(new URL(response.headers().location!, "http://x").pathname).toBe(
       "/canton/be",
     );
     expect(response.headers().location).toContain("view=map&q=honey");
@@ -48,7 +48,7 @@ test.describe("locale routing", () => {
       maxRedirects: 0,
     });
     expect(response.status()).toBe(307);
-    const location = new URL(response.headers().location, "http://x");
+    const location = new URL(response.headers().location!, "http://x");
     expect(location.pathname).toBe("/fr/canton/be");
     expect(location.search).toBe("?view=map");
   });

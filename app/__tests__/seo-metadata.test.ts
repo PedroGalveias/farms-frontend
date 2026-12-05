@@ -33,7 +33,7 @@ describe("noindex pages (D2)", () => {
 
   it("robots.txt no longer hides /verify-email from crawlers", () => {
     const rules = robots().rules;
-    const disallow = (Array.isArray(rules) ? rules[0] : rules).disallow;
+    const disallow = (Array.isArray(rules) ? rules[0]! : rules).disallow;
     expect(disallow).toEqual(["/api/"]);
   });
 });

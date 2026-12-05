@@ -40,9 +40,9 @@ describe("category catalog completeness", () => {
     "category '%s' defines a label for every locale and an emoji",
     (key) => {
       const meta = CATEGORY_CATALOG[key];
-      expect(meta.emoji).toBeTruthy();
+      expect(meta!.emoji).toBeTruthy();
       const missing = locales.filter(
-        (locale: Locale) => !meta.labels[locale]?.trim(),
+        (locale: Locale) => !meta!.labels[locale]?.trim(),
       );
       expect(missing).toEqual([]);
     },
@@ -50,7 +50,7 @@ describe("category catalog completeness", () => {
 
   it("uses the German key as its own `de` label", () => {
     for (const key of KNOWN_CATEGORY_KEYS) {
-      expect(CATEGORY_CATALOG[key].labels.de).toBe(key);
+      expect(CATEGORY_CATALOG[key]!.labels.de).toBe(key);
     }
   });
 });

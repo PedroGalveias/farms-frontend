@@ -56,9 +56,9 @@ describe("buildFarmMapPoints", () => {
       farm("c", "48.8566, 2.3522"), // Paris — bad geocode
     ]);
     expect(points).toHaveLength(1);
-    expect(points[0].farmId).toBe("a");
-    expect(points[0].x).toBeGreaterThan(0);
-    expect(points[0].x).toBeLessThan(1);
+    expect(points[0]!.farmId).toBe("a");
+    expect(points[0]!.x).toBeGreaterThan(0);
+    expect(points[0]!.x).toBeLessThan(1);
   });
 });
 

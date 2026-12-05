@@ -187,7 +187,7 @@ describe("POST /api/farms idempotency", () => {
     const response = await POST(request());
 
     expect(response.status).toBe(201);
-    expect(mocks.createFarm.mock.calls[0][0].idempotency_key).toMatch(
+    expect(mocks.createFarm.mock.calls[0]![0].idempotency_key).toMatch(
       /^[0-9a-f-]{36}$/,
     );
   });

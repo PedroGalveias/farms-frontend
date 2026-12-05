@@ -146,7 +146,7 @@ describe("getQuickSearchResults ordering", () => {
       "also-nowhere",
       "nowhere",
     ]);
-    expect(results[0].distanceKm).toBeLessThan(1);
+    expect(results[0]!.distanceKm).toBeLessThan(1);
     expect(results.at(-1)?.distanceKm).toBeNull();
   });
 
@@ -178,7 +178,7 @@ describe("getQuickSearchResults ordering", () => {
       matchMode: "any",
       selectedProducts: ["Gemüse"],
     });
-    expect(result.locationScore).toBe(3);
+    expect(result!.locationScore).toBe(3);
   });
 
   it("ignores one-letter words when scoring a place", () => {
@@ -188,7 +188,7 @@ describe("getQuickSearchResults ordering", () => {
       matchMode: "any",
       selectedProducts: ["Gemüse"],
     });
-    expect(result.locationScore).toBe(0);
+    expect(result!.locationScore).toBe(0);
   });
 
   it("gives every farm a zero place score without a typed place", () => {
@@ -198,7 +198,7 @@ describe("getQuickSearchResults ordering", () => {
       matchMode: "any",
       selectedProducts: ["Gemüse"],
     });
-    expect(result.locationScore).toBe(0);
+    expect(result!.locationScore).toBe(0);
   });
 
   it("ranks farms matching more of an any-mode selection higher", () => {
@@ -212,7 +212,7 @@ describe("getQuickSearchResults ordering", () => {
       selectedProducts: ["Gemüse", "Eier"],
     });
     expect(ids(results)).toEqual(["two", "one"]);
-    expect(results[0].matchedProducts).toEqual(["Gemüse", "Eier"]);
+    expect(results[0]!.matchedProducts).toEqual(["Gemüse", "Eier"]);
   });
 
   it("fuzzy-matches a free-text category that mentions the selection", () => {

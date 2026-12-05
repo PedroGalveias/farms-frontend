@@ -48,9 +48,11 @@ export function localeFromAcceptLanguage(
     .map((part) => {
       const [tag, ...params] = part.trim().split(";");
       const qParam = params.find((param) => param.trim().startsWith("q="));
-      const quality = qParam ? Number.parseFloat(qParam.split("=")[1]) : 1;
+      const quality = qParam
+        ? Number.parseFloat(qParam.split("=")[1] ?? "")
+        : 1;
       return {
-        base: tag.trim().toLowerCase().split("-")[0],
+        base: (tag ?? "").trim().toLowerCase().split("-")[0],
         quality: Number.isFinite(quality) ? quality : 0,
       };
     })
@@ -69,8 +71,8 @@ export function localeFromAcceptLanguage(
 /** All locale codes, for [lang] static params and the middleware. */
 export const LOCALE_CODES: Locale[] = ["en", "de", "fr", "it", "rm"];
 
-export function isLocale(value: string): value is Locale {
-  return (LOCALE_CODES as string[]).includes(value);
+export function isLocale(value: string | undefined): value is Locale {
+  return value !== undefined && (LOCALE_CODES as string[]).includes(value);
 }
 
 /**

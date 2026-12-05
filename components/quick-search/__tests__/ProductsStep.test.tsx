@@ -54,15 +54,15 @@ describe("ProductsStep", () => {
       name: "Show products",
     });
 
-    await user.click(fruit);
+    await user.click(fruit!);
     expect(fruit).toHaveAttribute("aria-expanded", "true");
     await user.click(screen.getByRole("button", { name: "Pineapple" }));
     expect(props.onToggleProduct).toHaveBeenCalledWith("Ananas");
 
-    await user.click(veg);
+    await user.click(veg!);
     expect(fruit).toHaveAttribute("aria-expanded", "false");
     expect(veg).toHaveAttribute("aria-expanded", "true");
-    await user.click(veg);
+    await user.click(veg!);
     expect(veg).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -128,16 +128,16 @@ describe("ProductsStep", () => {
       .getAllByRole("button")
       .filter((button) => button.hasAttribute("aria-pressed"))
       .filter((button) => !/Match/.test(button.textContent ?? ""));
-    toggles[0].focus();
-    fireEvent.keyDown(toggles[0], { key: "ArrowDown" });
+    toggles[0]!.focus();
+    fireEvent.keyDown(toggles[0]!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(toggles[1]);
-    fireEvent.keyDown(toggles[1], { key: "ArrowLeft" });
+    fireEvent.keyDown(toggles[1]!, { key: "ArrowLeft" });
     expect(document.activeElement).toBe(toggles[0]);
-    fireEvent.keyDown(toggles[0], { key: "ArrowUp" });
+    fireEvent.keyDown(toggles[0]!, { key: "ArrowUp" });
     expect(document.activeElement).toBe(toggles[0]);
-    fireEvent.keyDown(toggles[0], { key: "ArrowRight" });
+    fireEvent.keyDown(toggles[0]!, { key: "ArrowRight" });
     expect(document.activeElement).toBe(toggles[1]);
-    fireEvent.keyDown(toggles[1], { key: "Enter" });
+    fireEvent.keyDown(toggles[1]!, { key: "Enter" });
     expect(document.activeElement).toBe(toggles[1]);
   });
 });

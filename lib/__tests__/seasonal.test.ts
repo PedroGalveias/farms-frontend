@@ -69,9 +69,9 @@ describe("seasonal catalog", () => {
 
   it.each(keys)("'%s' has an emoji and a label in every locale", (key) => {
     const item = SEASONAL_PRODUCE[key];
-    expect(item.emoji).toBeTruthy();
+    expect(item!.emoji).toBeTruthy();
     const missing = locales.filter(
-      (locale: Locale) => !item.labels[locale]?.trim(),
+      (locale: Locale) => !item!.labels[locale]?.trim(),
     );
     expect(missing).toEqual([]);
   });

@@ -81,11 +81,11 @@ describe("FarmsMap marker sync (A4c)", () => {
   it("adds every marker and fits once on first render", () => {
     render(<FarmsMap farms={[A, B, C]} onOpenFarm={noop} />);
     expect(cluster.addLayers).toHaveBeenCalledTimes(1);
-    expect(cluster.addLayers.mock.calls[0][0]).toHaveLength(3);
+    expect(cluster.addLayers.mock.calls[0]![0]).toHaveLength(3);
     // Init fits Switzerland, then the points fit immediately (no debounce on
     // the first sync).
     expect(map.fitBounds).toHaveBeenCalledTimes(2);
-    expect(map.fitBounds.mock.calls[1][0]).toHaveLength(3);
+    expect(map.fitBounds.mock.calls[1]![0]).toHaveLength(3);
   });
 
   it("only touches the delta when the farm set changes", () => {
@@ -98,13 +98,13 @@ describe("FarmsMap marker sync (A4c)", () => {
     rerender(<FarmsMap farms={[A]} onOpenFarm={noop} />);
     expect(cluster.clearLayers).not.toHaveBeenCalled();
     expect(cluster.removeLayers).toHaveBeenCalledTimes(1);
-    expect(cluster.removeLayers.mock.calls[0][0]).toHaveLength(2);
+    expect(cluster.removeLayers.mock.calls[0]![0]).toHaveLength(2);
     expect(cluster.addLayers).not.toHaveBeenCalled();
 
     // Widen (backspace): only the two that came back.
     rerender(<FarmsMap farms={[A, B, C]} onOpenFarm={noop} />);
     expect(cluster.addLayers).toHaveBeenCalledTimes(1);
-    expect(cluster.addLayers.mock.calls[0][0]).toHaveLength(2);
+    expect(cluster.addLayers.mock.calls[0]![0]).toHaveLength(2);
     expect(cluster.clearLayers).not.toHaveBeenCalled();
   });
 
@@ -133,8 +133,8 @@ describe("FarmsMap marker sync (A4c)", () => {
     const { rerender } = render(<FarmsMap farms={[A]} onOpenFarm={noop} />);
     cluster.addLayers.mockClear();
     rerender(<FarmsMap farms={[farm("a", 47, 8)]} onOpenFarm={noop} />);
-    expect(cluster.removeLayers.mock.calls[0][0]).toHaveLength(1);
-    expect(cluster.addLayers.mock.calls[0][0]).toHaveLength(1);
+    expect(cluster.removeLayers.mock.calls[0]![0]).toHaveLength(1);
+    expect(cluster.addLayers.mock.calls[0]![0]).toHaveLength(1);
   });
 
   it("refreshes a kept marker's title when the farm is renamed", () => {
@@ -151,7 +151,7 @@ describe("FarmsMap marker sync (A4c)", () => {
     const { rerender } = render(
       <FarmsMap farms={[A, B, C]} onOpenFarm={noop} />,
     );
-    const [bMarker] = cluster.addLayers.mock.calls[0][0].filter(
+    const [bMarker] = cluster.addLayers.mock.calls[0]![0].filter(
       (m: { options: { title: string } }) => m.options.title === "Farm b",
     );
     const onLayerAdd = cluster.on.mock.calls.find(

@@ -62,7 +62,7 @@ describe("POST /api/csp-report", () => {
         },
       }),
     );
-    const line = String(info.mock.calls[0][0]);
+    const line = String(info.mock.calls[0]![0]);
     expect(line).not.toMatch(/[\r\n]|forged|alert/);
   });
 

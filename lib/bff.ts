@@ -94,7 +94,7 @@ export function normalizeSetCookie(
   const [pair, ...attributes] = header.split(";").map((part) => part.trim());
   if (!pair || !/^[^=\s;]+=/.test(pair)) return null;
   const kept = attributes.filter((attribute) => {
-    const name = attribute.split("=")[0].trim().toLowerCase();
+    const name = (attribute.split("=")[0] ?? "").trim().toLowerCase();
     return attribute !== "" && !OWNED_ATTRIBUTES.has(name);
   });
   const owned = ["Path=/", "HttpOnly", "SameSite=Lax"];

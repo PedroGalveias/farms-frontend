@@ -21,8 +21,8 @@ export const LOCALE_STORAGE_KEY = "farms.locale";
 /** All locale codes, for [lang] static params and the proxy. */
 export const LOCALE_CODES: Locale[] = ["en", "de", "fr", "it", "rm"];
 
-export function isLocale(value: string): value is Locale {
-  return (LOCALE_CODES as string[]).includes(value);
+export function isLocale(value: string | undefined): value is Locale {
+  return value !== undefined && (LOCALE_CODES as string[]).includes(value);
 }
 
 /**

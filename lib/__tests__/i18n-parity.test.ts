@@ -81,7 +81,7 @@ describe("locale parity", () => {
       const mismatched = englishKeys.filter(
         (key) =>
           placeholders(MESSAGES[locale][key] ?? "").join() !==
-          placeholders(MESSAGES.en[key]).join(),
+          placeholders(MESSAGES.en[key]!).join(),
       );
       expect(mismatched).toEqual([]);
     },

@@ -310,6 +310,7 @@ export default function DiscoveryPanel({
     const el = panelRef.current;
     if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
       const { height, width } = entry.contentRect;
       setPanelSize({ height, width });
     });

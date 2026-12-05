@@ -147,9 +147,9 @@ describe("CommandPalette", () => {
     await user.type(input, "{Home}");
     expect(options()[0]).toHaveAttribute("aria-selected", "true");
 
-    fireEvent.pointerMove(options()[3]);
+    fireEvent.pointerMove(options()[3]!);
     expect(options()[3]).toHaveAttribute("aria-selected", "true");
-    await user.click(options()[0]);
+    await user.click(options()[0]!);
     expect(navigate).toHaveBeenCalledWith("/");
   });
 
